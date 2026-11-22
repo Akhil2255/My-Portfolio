@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #080808;
+  --color-surface: #111111;
+  --color-crimson: #D7192D;
+  --color-crimson-deep: #8A0E1C;
+  --color-ink: #F5F5F5;
+  --color-muted: #999999;
+  --color-hairline: #292929;
+
+  --font-display: "Antonio", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-script: "Caveat", cursive;
+}
+
+@layer base {
+  html {
+    background-color: #080808;
+    color: #F5F5F5;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #080808;
+    color: #F5F5F5;
+    overflow-x: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Subtle architectural grid background */
+.bg-security-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Swarm Rebuild active canvas isolation */
+html.swarm-active [data-swarm]:not([data-swarm-revealed="true"]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+

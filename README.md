@@ -1,11 +1,33 @@
-<div align="center">
+# Akhil Francis — Cybersecurity Portfolio
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+A minimal, high-contrast personal portfolio website for **Akhil Francis**, a Penetration Tester and Security Enthusiast based in Kerala, India.
 
-  <h1>Built with AI Studio</h2>
+## Tech Stack
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **React** + **TypeScript**
+- **Vite**
+- **Tailwind CSS v4**
+- **Lucide React** (icons)
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Quick Start
 
-</div>
+```bash
+npm install
+npm run dev
+```
+
+Build for production:
+
+```bash
+npm run build
+```
+
+## Customization
+
+All profile details, selected projects, education placeholders, skills, work process stages, and contact links are centralized in:
+
+```
+src/data/portfolioData.ts
+```
+
+Replace the placeholder institution, email, GitHub, and LinkedIn URLs in `src/data/portfolioData.ts` with your live links.
