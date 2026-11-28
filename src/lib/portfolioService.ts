@@ -605,12 +605,37 @@ export async function deleteCategoryInDb(id: string): Promise<void> {
   }
 }
 
+export const THUMBNAIL_STORAGE_BUCKET = 'project-thumbnails';
+
+const EXTENSION_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
+
+function resolveImageMimeType(file: File): string {
+  const rawType = file.type.trim().toLowerCase();
+  if (rawType === 'image/jpg') return 'image/jpeg';
+  if (ALLOWED_IMAGE_MIME_TYPES.has(rawType)) return rawType;
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return EXTENSION_TO_MIME[ext] ?? rawType;
+}
+
 export async function uploadThumbnailToStorage(file: File): Promise<string> {
   if (!supabase) {
     throw new Error('Supabase is not configured.');
   }
 
-  if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+  const { data: userData, error: authError } = await supabase.auth.getUser();
+  if (authError || !userData.user) {
+    throw new Error('You must be signed in as an authorized admin to upload project thumbnails.');
+  }
+
+  const mimeType = resolveImageMimeType(file);
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
     throw new Error('Please upload a JPG, PNG, WebP, or GIF image.');
   }
 
@@ -618,25 +643,35 @@ export async function uploadThumbnailToStorage(file: File): Promise<string> {
     throw new Error('Image size must be 5 MB or less.');
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const ext =
+    file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') ||
+    (mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/gif' ? 'gif' : 'jpg');
   const filePath = `thumbnails/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
-    .from('project-thumbnails')
+    .from(THUMBNAIL_STORAGE_BUCKET)
     .upload(filePath, file, {
       cacheControl: '3600',
       upsert: false,
-      contentType: file.type,
+      contentType: mimeType,
     });
 
   if (uploadError) {
-    throw new Error(
-      uploadError.message ||
-        'Image upload failed. Verify the "project-thumbnails" storage bucket and RLS policies exist.'
-    );
+    const msg = uploadError.message || 'Image upload failed.';
+    if (msg.toLowerCase().includes('bucket') || msg.toLowerCase().includes('not found')) {
+      throw new Error(
+        `Storage bucket "${THUMBNAIL_STORAGE_BUCKET}" was not found. Run the Supabase Storage migration to create it.`
+      );
+    }
+    if (msg.toLowerCase().includes('row-level security') || msg.toLowerCase().includes('policy')) {
+      throw new Error(
+        `Upload blocked by Storage RLS policy on "${THUMBNAIL_STORAGE_BUCKET}". Verify your admin Storage policies are applied in Supabase.`
+      );
+    }
+    throw new Error(msg);
   }
 
-  const { data } = supabase.storage.from('project-thumbnails').getPublicUrl(filePath);
+  const { data } = supabase.storage.from(THUMBNAIL_STORAGE_BUCKET).getPublicUrl(filePath);
   return data.publicUrl;
 }
 

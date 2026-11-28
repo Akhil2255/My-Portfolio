@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Image as ImageIcon, Plus, Shield, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { CheckCircle2, Image as ImageIcon, Loader2, Plus, Shield, Upload, X } from 'lucide-react';
 import type { CategoryItem, ProjectItem } from '../../data/portfolioData';
 import {
   createCategoryInDb,
   isValidHttpUrl,
+  THUMBNAIL_STORAGE_BUCKET,
   uploadThumbnailToStorage,
   type ProjectInput,
 } from '../../lib/portfolioService';
@@ -43,14 +44,32 @@ export default function ProjectFormModal({
   const [creatingCategory, setCreatingCategory] = useState(false);
 
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadSuccessName, setUploadSuccessName] = useState<string | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+    };
+  }, [localPreviewUrl]);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
     setPreviewFailed(false);
+    setUploadSuccessName(null);
+    setIsDraggingFile(false);
+    setLocalPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     setTagInput('');
     setShowNewCategoryInput(false);
     setNewCategoryName('');
@@ -113,15 +132,40 @@ export default function ProjectFormModal({
   const handleFileUpload = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
+    setUploadSuccessName(null);
+    setPreviewFailed(false);
+
+    const objectUrl = URL.createObjectURL(file);
+    setLocalPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return objectUrl;
+    });
+
     setUploadingImage(true);
     try {
       const publicUrl = await uploadThumbnailToStorage(file);
       setThumbnailUrl(publicUrl);
+      setUploadSuccessName(file.name);
       setPreviewFailed(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Image upload failed.');
     } finally {
       setUploadingImage(false);
+      setLocalPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+    }
+  };
+
+  const handleDropFile = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingFile(false);
+    if (uploadingImage) return;
+    const droppedFile = e.dataTransfer.files?.[0];
+    if (droppedFile) {
+      void handleFileUpload(droppedFile);
     }
   };
 
@@ -164,6 +208,16 @@ export default function ProjectFormModal({
     }
     if (description.trim().length > 320) {
       setError('Keep the short description under 320 characters (2–3 lines).');
+      return;
+    }
+    const cleanThumb = thumbnailUrl.trim();
+    if (
+      cleanThumb &&
+      !cleanThumb.startsWith('/src/assets/') &&
+      !cleanThumb.startsWith('/assets/') &&
+      !isValidHttpUrl(cleanThumb)
+    ) {
+      setError('Thumbnail URL must be a valid http(s) URL or an uploaded Supabase image.');
       return;
     }
     if (githubUrl.trim() && !isValidHttpUrl(githubUrl)) {
@@ -377,18 +431,29 @@ export default function ProjectFormModal({
 
           {/* Thumbnail Upload + URL */}
           <div>
-            <label
-              htmlFor="proj-thumb"
-              className="block text-xs font-semibold uppercase tracking-[0.14em] text-[#999999]"
-            >
-              Project Thumbnail
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="proj-thumb"
+                className="block text-xs font-semibold uppercase tracking-[0.14em] text-[#999999]"
+              >
+                Project Thumbnail
+              </label>
+              {uploadSuccessName && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span className="max-w-[200px] truncate">Uploaded: {uploadSuccessName}</span>
+                </span>
+              )}
+            </div>
+
             <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-12">
+              {/* Preview Box */}
               <div className="relative aspect-[4/3] overflow-hidden border border-[#292929] bg-[#080808] sm:col-span-4">
-                {thumbnailUrl && !previewFailed ? (
+                {(localPreviewUrl || (thumbnailUrl && !previewFailed)) ? (
                   <img
-                    src={thumbnailUrl}
+                    src={localPreviewUrl || thumbnailUrl}
                     alt="Thumbnail preview"
+                    referrerPolicy="no-referrer"
                     onError={() => setPreviewFailed(true)}
                     className="h-full w-full object-cover"
                   />
@@ -404,44 +469,98 @@ export default function ProjectFormModal({
                     </span>
                   </div>
                 )}
+                {uploadingImage && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/75 text-[#F5F5F5]">
+                    <Loader2 className="h-5 w-5 animate-spin text-[#D7192D]" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      Uploading...
+                    </span>
+                  </div>
+                )}
               </div>
 
+              {/* Dropzone + URL Input */}
               <div className="flex flex-col justify-between gap-3 sm:col-span-8">
-                <div>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (!uploadingImage) setIsDraggingFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={handleDropFile}
+                  onClick={() => !uploadingImage && fileInputRef.current?.click()}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && !uploadingImage) {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  aria-label="Upload project thumbnail image"
+                  className={`flex cursor-pointer items-center justify-between gap-3 border border-dashed px-4 py-3 transition-colors ${
+                    isDraggingFile
+                      ? 'border-[#D7192D] bg-[#D7192D]/10'
+                      : 'border-[#292929] bg-[#080808] hover:border-[#D7192D]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#292929] bg-[#0C0C0C] text-[#D7192D]">
+                      {uploadingImage ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Upload className="h-4 w-4" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5]">
+                        {uploadingImage
+                          ? 'Uploading to Supabase Storage...'
+                          : isDraggingFile
+                            ? 'Drop image to upload'
+                            : 'Click or drag image to upload'}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#999999]">
+                        JPG, PNG, WebP, or GIF &middot; Max 5 MB &middot; Bucket:{' '}
+                        <code className="text-[#F5F5F5]">{THUMBNAIL_STORAGE_BUCKET}</code>
+                      </p>
+                    </div>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    id="proj-thumb-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    disabled={uploadingImage}
+                    onChange={(e) => {
+                      void handleFileUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
                   <input
                     id="proj-thumb"
                     type="text"
                     value={thumbnailUrl}
                     onChange={(e) => {
                       setThumbnailUrl(e.target.value);
+                      setUploadSuccessName(null);
                       setPreviewFailed(false);
                     }}
-                    placeholder="Paste image URL (https://...) or upload below"
-                    className="w-full border border-[#292929] bg-[#080808] px-3.5 py-2.5 text-xs text-[#F5F5F5] placeholder-[#999999]/50 focus:border-[#D7192D] focus:outline-none"
+                    placeholder="Or paste image URL (https://...)"
+                    className="flex-1 border border-[#292929] bg-[#080808] px-3.5 py-2 text-xs text-[#F5F5F5] placeholder-[#999999]/50 focus:border-[#D7192D] focus:outline-none"
                   />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-2 border border-[#292929] bg-[#080808] px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] transition-colors hover:border-[#D7192D]">
-                    <Upload className="h-3.5 w-3.5 text-[#D7192D]" />
-                    <span>{uploadingImage ? 'Uploading...' : 'Upload Image'}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      disabled={uploadingImage}
-                      onChange={(e) => {
-                        void handleFileUpload(e.target.files?.[0]);
-                        e.target.value = '';
-                      }}
-                      className="sr-only"
-                    />
-                  </label>
 
                   {thumbnailUrl && (
                     <button
                       type="button"
+                      disabled={uploadingImage}
                       onClick={() => {
                         setThumbnailUrl('');
+                        setUploadSuccessName(null);
                         setPreviewFailed(false);
                       }}
                       className="border border-[#292929] px-3 py-2 text-xs uppercase tracking-wider text-[#999999] transition-colors hover:border-[#D7192D] hover:text-[#F5F5F5]"
@@ -450,9 +569,6 @@ export default function ProjectFormModal({
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-[#999999]">
-                  Uploads directly to Supabase Storage (<code className="text-[#F5F5F5]">project-thumbnails</code>). Max 5 MB.
-                </p>
               </div>
             </div>
           </div>

@@ -166,9 +166,18 @@ create policy "Only admins can delete projects"
   using (public.is_portfolio_admin());
 
 -- 4. Storage Bucket for Project Thumbnails
-insert into storage.buckets (id, name, public)
-values ('project-thumbnails', 'project-thumbnails', true)
-on conflict (id) do update set public = true;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'project-thumbnails',
+  'project-thumbnails',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 5242880,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 drop policy if exists "Public can view project thumbnails" on storage.objects;
 create policy "Public can view project thumbnails"
