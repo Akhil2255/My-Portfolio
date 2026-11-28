@@ -56,7 +56,9 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
     session,
     isAdmin,
     adminCheckLoading,
+    adminCheckError,
     refreshPortfolio,
+    recheckAdminAccess,
     signOut,
   } = usePortfolio();
 
@@ -261,24 +263,50 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
   if (!isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#080808] px-6 py-12 text-[#F5F5F5]">
-        <div className="w-full max-w-md border border-[#D7192D]/60 bg-[#0C0C0C] p-6 sm:p-8">
+        <div className="w-full max-w-lg border border-[#D7192D]/60 bg-[#0C0C0C] p-6 sm:p-8">
           <div className="flex items-center gap-3 text-[#D7192D]">
-            <ShieldAlert className="h-6 w-6" />
+            <ShieldAlert className="h-6 w-6 shrink-0" />
             <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-[#F5F5F5]">
-              Admin Access Required
+              {adminCheckError ? 'Admin Authorization Error' : 'Admin Access Required'}
             </h1>
           </div>
-          <p className="mt-4 text-sm leading-relaxed text-[#999999]">
-            Signed in as <span className="text-[#F5F5F5]">{session?.user?.email}</span>, which is not listed in <code className="text-[#F5F5F5]">public.admin_users</code>.
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-[#999999]">
-            Add this email to <code className="text-[#F5F5F5]">public.admin_users</code> in your Supabase SQL Editor, or sign in with your authorized admin account.
-          </p>
+
+          {adminCheckError ? (
+            <>
+              <p className="mt-4 text-sm leading-relaxed text-[#999999]">
+                Signed in as <span className="text-[#F5F5F5]">{session?.user?.email}</span>, but the authorization query against{' '}
+                <code className="text-[#F5F5F5]">public.admin_users</code> failed:
+              </p>
+              <div className="mt-3 border border-[#D7192D]/40 bg-[#080808] p-3 font-mono text-xs leading-relaxed text-[#F5F5F5]">
+                {adminCheckError}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-4 text-sm leading-relaxed text-[#999999]">
+                Signed in as <span className="text-[#F5F5F5]">{session?.user?.email}</span>, which is not listed in{' '}
+                <code className="text-[#F5F5F5]">public.admin_users</code> (or could not be read under current Row Level Security).
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-[#999999]">
+                If your email is already present in <code className="text-[#F5F5F5]">public.admin_users</code>, verify that{' '}
+                <code className="text-[#F5F5F5]">GRANT SELECT</code> and the RLS <code className="text-[#F5F5F5]">SELECT</code> policy for{' '}
+                <code className="text-[#F5F5F5]">authenticated</code> users match <code className="text-[#F5F5F5]">auth.jwt() -&gt;&gt; &apos;email&apos;</code> case-insensitively.
+              </p>
+            </>
+          )}
+
           <div className="mt-6 flex flex-wrap gap-3">
             <button
               type="button"
-              onClick={() => void signOut()}
+              onClick={() => void recheckAdminAccess()}
               className="border border-[#D7192D] bg-[#D7192D] px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F5] transition-colors hover:bg-transparent"
+            >
+              Retry Check
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="border border-[#292929] px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F5] transition-colors hover:border-[#D7192D]"
             >
               Sign Out
             </button>

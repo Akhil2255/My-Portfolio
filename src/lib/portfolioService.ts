@@ -215,19 +215,156 @@ export async function fetchProjectsAndCategories(): Promise<{
   };
 }
 
-export async function checkIsPortfolioAdmin(email?: string | null): Promise<boolean> {
-  if (!supabase || !email) return false;
+export interface AdminCheckResult {
+  isAdmin: boolean;
+  checkedEmail: string | null;
+  error: string | null;
+  errorCode: string | null;
+  rowCount: number;
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/([%_\\])/g, '\\$1');
+}
+
+function formatAdminQueryError(error: { code?: string; message?: string; details?: string; hint?: string }): string {
+  const code = error.code ?? '';
+  const msg = error.message || 'Unknown Supabase error while verifying admin access.';
+
+  if (code === '42501' || msg.toLowerCase().includes('permission denied')) {
+    return `Permission denied reading public.admin_users (${msg}). Ensure "GRANT SELECT ON TABLE public.admin_users TO authenticated;" and an RLS SELECT policy for authenticated users are applied in Supabase.`;
+  }
+  if (code === '42P01') {
+    return `Table public.admin_users does not exist in this Supabase project (${msg}).`;
+  }
+  if (code === '42703') {
+    return `Column mismatch on public.admin_users (${msg}). Expected column "email" (text).`;
+  }
+  return code ? `${msg} (code: ${code})` : msg;
+}
+
+export async function checkPortfolioAdminAccess(
+  fallbackEmail?: string | null
+): Promise<AdminCheckResult> {
+  if (!supabase) {
+    return {
+      isAdmin: false,
+      checkedEmail: null,
+      error: 'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
+      errorCode: 'CONFIG_MISSING',
+      rowCount: 0,
+    };
+  }
+
+  // Verify the live authenticated user with Supabase Auth rather than trusting a stale cached session alone
+  let verifiedEmail = fallbackEmail?.trim() || null;
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+
+  if (userError) {
+    const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError || !refreshData.user?.email) {
+      return {
+        isAdmin: false,
+        checkedEmail: verifiedEmail,
+        error: `Session verification failed (${refreshError?.message || userError.message}). Please sign out and sign in again.`,
+        errorCode: 'STALE_SESSION',
+        rowCount: 0,
+      };
+    }
+    verifiedEmail = refreshData.user.email.trim();
+  } else if (userData.user?.email) {
+    verifiedEmail = userData.user.email.trim();
+  }
+
+  if (!verifiedEmail) {
+    return {
+      isAdmin: false,
+      checkedEmail: null,
+      error: 'Authenticated session does not contain an email address.',
+      errorCode: 'MISSING_EMAIL',
+      rowCount: 0,
+    };
+  }
+
+  const normalizedEmail = verifiedEmail.toLowerCase();
+
+  // Case-insensitive lookup without .maybeSingle() so multiple case variants never trigger PGRST116
   const { data, error } = await supabase
     .from('admin_users')
     .select('email')
-    .ilike('email', email)
-    .maybeSingle();
+    .ilike('email', escapeLikePattern(normalizedEmail))
+    .limit(5);
 
   if (error) {
-    // If admin_users table doesn't exist yet or RLS blocks, report cleanly
-    return false;
+    return {
+      isAdmin: false,
+      checkedEmail: verifiedEmail,
+      error: formatAdminQueryError(error),
+      errorCode: error.code ?? 'QUERY_ERROR',
+      rowCount: 0,
+    };
   }
-  return Boolean(data?.email);
+
+  const rows = Array.isArray(data) ? data : [];
+  const exactMatch = rows.some(
+    (row) => typeof row.email === 'string' && row.email.trim().toLowerCase() === normalizedEmail
+  );
+
+  if (exactMatch) {
+    return {
+      isAdmin: true,
+      checkedEmail: verifiedEmail,
+      error: null,
+      errorCode: null,
+      rowCount: rows.length,
+    };
+  }
+
+  // Fallback check in case the stored DB value has leading/trailing whitespace (still gated by RLS)
+  if (rows.length === 0) {
+    const { data: rlsRows, error: rlsFallbackError } = await supabase
+      .from('admin_users')
+      .select('email')
+      .limit(10);
+
+    if (rlsFallbackError) {
+      return {
+        isAdmin: false,
+        checkedEmail: verifiedEmail,
+        error: formatAdminQueryError(rlsFallbackError),
+        errorCode: rlsFallbackError.code ?? 'QUERY_ERROR',
+        rowCount: 0,
+      };
+    }
+
+    const fallbackRows = Array.isArray(rlsRows) ? rlsRows : [];
+    const trimmedMatch = fallbackRows.some(
+      (row) => typeof row.email === 'string' && row.email.trim().toLowerCase() === normalizedEmail
+    );
+
+    if (trimmedMatch) {
+      return {
+        isAdmin: true,
+        checkedEmail: verifiedEmail,
+        error: null,
+        errorCode: null,
+        rowCount: fallbackRows.length,
+      };
+    }
+  }
+
+  return {
+    isAdmin: false,
+    checkedEmail: verifiedEmail,
+    error: null,
+    errorCode: null,
+    rowCount: rows.length,
+  };
+}
+
+export async function checkIsPortfolioAdmin(email?: string | null): Promise<boolean> {
+  const result = await checkPortfolioAdminAccess(email);
+  return result.isAdmin;
 }
 
 export async function createProjectInDb(input: ProjectInput): Promise<void> {

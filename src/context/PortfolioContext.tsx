@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -14,7 +15,7 @@ import {
 } from '../data/portfolioData';
 import {
   buildDefaultCategoryItems,
-  checkIsPortfolioAdmin,
+  checkPortfolioAdminAccess,
   fetchProjectsAndCategories,
 } from '../lib/portfolioService';
 import {
@@ -38,9 +39,11 @@ interface PortfolioContextValue {
   authLoading: boolean;
   isAdmin: boolean;
   adminCheckLoading: boolean;
+  adminCheckError: string | null;
   isPasswordRecovery: boolean;
   recoveryUrlError: string | null;
   refreshPortfolio: () => Promise<void>;
+  recheckAdminAccess: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updateUserPassword: (newPassword: string) => Promise<void>;
@@ -62,6 +65,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminCheckLoading, setAdminCheckLoading] = useState(false);
+  const [adminCheckError, setAdminCheckError] = useState<string | null>(null);
 
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(
     () => getEarlyRecoveryDetected() || initialRecoveryInfo.isRecoveryUrl
@@ -70,20 +74,62 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     () => (initialRecoveryInfo.isRecoveryUrl ? initialRecoveryInfo.errorMessage : null)
   );
 
+  const verifyRequestIdRef = useRef(0);
+  const sessionRef = useRef<Session | null>(null);
+  sessionRef.current = session;
+
   const verifyAdmin = useCallback(async (activeSession: Session | null) => {
-    if (!activeSession?.user?.email) {
+    const requestId = ++verifyRequestIdRef.current;
+
+    if (!activeSession) {
       setIsAdmin(false);
+      setAdminCheckError(null);
       setAdminCheckLoading(false);
       return;
     }
+
     setAdminCheckLoading(true);
+    setAdminCheckError(null);
+
     try {
-      const allowed = await checkIsPortfolioAdmin(activeSession.user.email);
-      setIsAdmin(allowed);
+      const result = await checkPortfolioAdminAccess(activeSession.user?.email);
+      if (requestId !== verifyRequestIdRef.current) return;
+
+      if (result.errorCode === 'STALE_SESSION') {
+        await supabase?.auth.signOut();
+        if (requestId !== verifyRequestIdRef.current) return;
+        setSession(null);
+        setIsAdmin(false);
+        setAdminCheckError(result.error);
+        return;
+      }
+
+      setIsAdmin(result.isAdmin);
+      setAdminCheckError(result.error);
+    } catch (err) {
+      if (requestId !== verifyRequestIdRef.current) return;
+      setIsAdmin(false);
+      setAdminCheckError(
+        err instanceof Error ? err.message : 'Unable to verify admin access.'
+      );
     } finally {
-      setAdminCheckLoading(false);
+      if (requestId === verifyRequestIdRef.current) {
+        setAdminCheckLoading(false);
+      }
     }
   }, []);
+
+  const recheckAdminAccess = useCallback(async () => {
+    if (!supabase) {
+      await verifyAdmin(sessionRef.current);
+      return;
+    }
+    setAdminCheckLoading(true);
+    const { data } = await supabase.auth.getSession();
+    const activeSession = data.session ?? sessionRef.current;
+    setSession(activeSession);
+    await verifyAdmin(activeSession);
+  }, [verifyAdmin]);
 
   const refreshPortfolio = useCallback(async () => {
     setLoading(true);
@@ -114,6 +160,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured || !supabase) {
       setSession(null);
       setIsAdmin(false);
+      setAdminCheckError(null);
+      setAdminCheckLoading(false);
       setAuthLoading(false);
       return;
     }
@@ -126,6 +174,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         if (!mounted) return;
         const activeSession = data.session ?? null;
         setSession(activeSession);
+        if (activeSession) {
+          setAdminCheckLoading(true);
+        }
         setAuthLoading(false);
         if (getEarlyRecoveryDetected()) {
           setIsPasswordRecovery(true);
@@ -148,6 +199,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       }
 
       setSession(nextSession);
+      if (nextSession) {
+        setAdminCheckLoading(true);
+      }
       setAuthLoading(false);
       void verifyAdmin(nextSession);
     });
@@ -174,6 +228,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     setRecoveryUrlError(null);
     if (data.session) {
       setSession(data.session);
+      setAdminCheckLoading(true);
       await verifyAdmin(data.session);
     }
   }, [verifyAdmin]);
@@ -208,6 +263,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
     setSession(null);
     setIsAdmin(false);
+    setAdminCheckError(null);
   }, []);
 
   const clearPasswordRecovery = useCallback(() => {
@@ -223,6 +279,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     setIsPasswordRecovery(false);
     setSession(null);
     setIsAdmin(false);
+    setAdminCheckError(null);
   }, []);
 
   return (
@@ -239,9 +296,11 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         authLoading,
         isAdmin,
         adminCheckLoading,
+        adminCheckError,
         isPasswordRecovery,
         recoveryUrlError,
         refreshPortfolio,
+        recheckAdminAccess,
         signInWithEmail,
         requestPasswordReset,
         updateUserPassword,

@@ -5,12 +5,16 @@
 
 create extension if not exists pgcrypto;
 
+grant usage on schema public to anon, authenticated;
+
 -- 1. Authorized Admin Allowlist Table
 -- Only authenticated users whose email appears here can mutate portfolio data.
 create table if not exists public.admin_users (
   email text primary key,
   created_at timestamptz not null default now()
 );
+
+grant select on table public.admin_users to authenticated;
 
 alter table public.admin_users enable row level security;
 
@@ -19,7 +23,9 @@ create policy "Admins can read own admin record"
   on public.admin_users
   for select
   to authenticated
-  using (lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+  using (
+    lower(btrim(email)) = lower(btrim(coalesce(auth.jwt() ->> 'email', '')))
+  );
 
 -- Pre-authorize your admin account (add or change your Supabase Auth login email here)
 insert into public.admin_users (email)
@@ -37,9 +43,11 @@ as $$
   select exists (
     select 1
     from public.admin_users au
-    where lower(au.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+    where lower(btrim(au.email)) = lower(btrim(coalesce(auth.jwt() ->> 'email', '')))
   );
 $$;
+
+grant execute on function public.is_portfolio_admin() to authenticated;
 
 -- 2. Categories Table
 create table if not exists public.categories (
@@ -49,6 +57,9 @@ create table if not exists public.categories (
   display_order integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+grant select on table public.categories to anon, authenticated;
+grant insert, update, delete on table public.categories to authenticated;
 
 alter table public.categories enable row level security;
 
@@ -119,6 +130,9 @@ create trigger trg_projects_updated_at
   before update on public.projects
   for each row
   execute function public.set_updated_at();
+
+grant select on table public.projects to anon, authenticated;
+grant insert, update, delete on table public.projects to authenticated;
 
 alter table public.projects enable row level security;
 
