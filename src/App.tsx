@@ -13,6 +13,7 @@ import ScrollProgressBar from './components/ScrollProgressBar';
 import TerminalModal from './components/TerminalModal';
 import AdminLogin from './components/admin/AdminLogin';
 import AdminDashboard from './components/admin/AdminDashboard';
+import ResetPasswordPage from './components/admin/ResetPasswordPage';
 import { PortfolioProvider, usePortfolio } from './context/PortfolioContext';
 
 function isAdminLocation(): boolean {
@@ -25,14 +26,31 @@ function isAdminLocation(): boolean {
   );
 }
 
+function isResetPasswordLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const normalizedPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hashRaw = window.location.hash.replace(/^#/, '').toLowerCase();
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(hashRaw);
+
+  return (
+    normalizedPath === '/reset-password' ||
+    hashRaw === 'reset-password' ||
+    searchParams.get('type')?.toLowerCase() === 'recovery' ||
+    hashParams.get('type')?.toLowerCase() === 'recovery'
+  );
+}
+
 function AppRouter() {
-  const { session, authLoading } = usePortfolio();
+  const { session, authLoading, isPasswordRecovery } = usePortfolio();
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminLocation);
+  const [isResetRoute, setIsResetRoute] = useState<boolean>(isResetPasswordLocation);
 
   useEffect(() => {
     const syncRoute = () => {
       setIsAdminRoute(isAdminLocation());
+      setIsResetRoute(isResetPasswordLocation());
     };
     window.addEventListener('popstate', syncRoute);
     window.addEventListener('hashchange', syncRoute);
@@ -42,14 +60,26 @@ function AppRouter() {
     };
   }, []);
 
-  const navigateTo = useCallback((path: '/' | '/admin') => {
+  const navigateTo = useCallback((path: '/' | '/admin', replace = false) => {
     if (typeof window === 'undefined') return;
-    if (window.location.pathname !== path || window.location.hash === '#admin') {
+    if (replace) {
+      window.history.replaceState({}, '', path);
+    } else if (window.location.pathname !== path || window.location.hash) {
       window.history.pushState({}, '', path);
     }
     setIsAdminRoute(path === '/admin');
+    setIsResetRoute(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  if (isPasswordRecovery || isResetRoute) {
+    return (
+      <ResetPasswordPage
+        onCompleteToAdmin={() => navigateTo('/admin', true)}
+        onBackToPortfolio={() => navigateTo('/', true)}
+      />
+    );
+  }
 
   if (isAdminRoute) {
     if (authLoading) {

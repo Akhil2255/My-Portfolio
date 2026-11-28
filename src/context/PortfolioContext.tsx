@@ -17,7 +17,14 @@ import {
   checkIsPortfolioAdmin,
   fetchProjectsAndCategories,
 } from '../lib/portfolioService';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  getEarlyRecoveryDetected,
+  initialRecoveryInfo,
+  isSupabaseConfigured,
+  PASSWORD_RESET_REDIRECT_URL,
+  resetEarlyRecoveryDetected,
+  supabase,
+} from '../lib/supabase';
 
 interface PortfolioContextValue {
   projects: ProjectItem[];
@@ -31,8 +38,13 @@ interface PortfolioContextValue {
   authLoading: boolean;
   isAdmin: boolean;
   adminCheckLoading: boolean;
+  isPasswordRecovery: boolean;
+  recoveryUrlError: string | null;
   refreshPortfolio: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  updateUserPassword: (newPassword: string) => Promise<void>;
+  clearPasswordRecovery: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -50,6 +62,13 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminCheckLoading, setAdminCheckLoading] = useState(false);
+
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(
+    () => getEarlyRecoveryDetected() || initialRecoveryInfo.isRecoveryUrl
+  );
+  const [recoveryUrlError, setRecoveryUrlError] = useState<string | null>(
+    () => (initialRecoveryInfo.isRecoveryUrl ? initialRecoveryInfo.errorMessage : null)
+  );
 
   const verifyAdmin = useCallback(async (activeSession: Session | null) => {
     if (!activeSession?.user?.email) {
@@ -108,6 +127,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         const activeSession = data.session ?? null;
         setSession(activeSession);
         setAuthLoading(false);
+        if (getEarlyRecoveryDetected()) {
+          setIsPasswordRecovery(true);
+        }
         void verifyAdmin(activeSession);
       })
       .catch(() => {
@@ -117,8 +139,14 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+        setRecoveryUrlError(null);
+      }
+
       setSession(nextSession);
       setAuthLoading(false);
       void verifyAdmin(nextSession);
@@ -141,15 +169,58 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     if (signInError) {
       throw new Error(signInError.message || 'Invalid credentials.');
     }
+    resetEarlyRecoveryDetected();
+    setIsPasswordRecovery(false);
+    setRecoveryUrlError(null);
     if (data.session) {
       setSession(data.session);
       await verifyAdmin(data.session);
     }
   }, [verifyAdmin]);
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Check your environment variables.');
+    }
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      throw new Error('Please enter your admin email address.');
+    }
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      redirectTo: PASSWORD_RESET_REDIRECT_URL,
+    });
+    if (resetError) {
+      throw new Error(resetError.message || 'Unable to send password reset email.');
+    }
+  }, []);
+
+  const updateUserPassword = useCallback(async (newPassword: string) => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured. Check your environment variables.');
+    }
+    const { error: updateError } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (updateError) {
+      throw new Error(updateError.message || 'Unable to update password.');
+    }
+    // Clear temporary recovery session so the admin logs in cleanly with the new password
+    await supabase.auth.signOut();
+    setSession(null);
+    setIsAdmin(false);
+  }, []);
+
+  const clearPasswordRecovery = useCallback(() => {
+    resetEarlyRecoveryDetected();
+    setIsPasswordRecovery(false);
+    setRecoveryUrlError(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
+    resetEarlyRecoveryDetected();
+    setIsPasswordRecovery(false);
     setSession(null);
     setIsAdmin(false);
   }, []);
@@ -168,8 +239,13 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         authLoading,
         isAdmin,
         adminCheckLoading,
+        isPasswordRecovery,
+        recoveryUrlError,
         refreshPortfolio,
         signInWithEmail,
+        requestPasswordReset,
+        updateUserPassword,
+        clearPasswordRecovery,
         signOut,
       }}
     >

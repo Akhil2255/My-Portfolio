@@ -5,6 +5,9 @@ const rawSupabaseUrl =
 const rawSupabaseAnonKey =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || '';
 
+export const PASSWORD_RESET_REDIRECT_URL =
+  'https://akhil-francis-portfolio.vercel.app';
+
 function isValidSupabaseHttpUrl(value: string): boolean {
   if (!value || value.startsWith('MY_') || value.includes('your-project')) {
     return false;
@@ -26,12 +29,50 @@ function isUsableAnonKey(value: string): boolean {
   );
 }
 
+interface InitialRecoveryInfo {
+  isRecoveryUrl: boolean;
+  errorMessage: string | null;
+}
+
+function inspectInitialRecoveryUrl(): InitialRecoveryInfo {
+  if (typeof window === 'undefined') {
+    return { isRecoveryUrl: false, errorMessage: null };
+  }
+
+  const hashRaw = window.location.hash.replace(/^#/, '');
+  const searchRaw = window.location.search.replace(/^\?/, '');
+
+  const hashParams = new URLSearchParams(hashRaw);
+  const searchParams = new URLSearchParams(searchRaw);
+
+  const hashType = hashParams.get('type')?.toLowerCase();
+  const searchType = searchParams.get('type')?.toLowerCase();
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+
+  const isRecoveryPath = path === '/reset-password' || hashRaw.toLowerCase() === 'reset-password';
+  const hasRecoveryType = hashType === 'recovery' || searchType === 'recovery';
+
+  const errDesc =
+    hashParams.get('error_description') ||
+    searchParams.get('error_description') ||
+    hashParams.get('error') ||
+    searchParams.get('error');
+
+  return {
+    isRecoveryUrl: Boolean(hasRecoveryType || isRecoveryPath),
+    errorMessage: errDesc ? decodeURIComponent(errDesc.replace(/\+/g, ' ')) : null,
+  };
+}
+
+export const initialRecoveryInfo = inspectInitialRecoveryUrl();
+
 const hasUrl = Boolean(rawSupabaseUrl);
 const validUrl = isValidSupabaseHttpUrl(rawSupabaseUrl);
 const hasValidKey = isUsableAnonKey(rawSupabaseAnonKey);
 
 let client: SupabaseClient | null = null;
 let configError: string | null = null;
+let earlyPasswordRecoveryDetected = initialRecoveryInfo.isRecoveryUrl;
 
 if (validUrl && hasValidKey) {
   try {
@@ -41,6 +82,13 @@ if (validUrl && hasValidKey) {
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
+    });
+
+    // Capture PASSWORD_RECOVERY even if fired immediately during URL parsing before React mounts
+    client.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        earlyPasswordRecoveryDetected = true;
+      }
     });
   } catch (err) {
     client = null;
@@ -57,6 +105,14 @@ if (validUrl && hasValidKey) {
   configError = 'VITE_SUPABASE_ANON_KEY is missing.';
 } else if (!hasUrl && hasValidKey) {
   configError = 'VITE_SUPABASE_URL is missing.';
+}
+
+export function getEarlyRecoveryDetected(): boolean {
+  return earlyPasswordRecoveryDetected;
+}
+
+export function resetEarlyRecoveryDetected(): void {
+  earlyPasswordRecoveryDetected = false;
 }
 
 export const supabase = client;
