@@ -1,10 +1,11 @@
-import { ArrowUp, Terminal } from 'lucide-react';
+import { ArrowUp, Lock, Terminal } from 'lucide-react';
 
 interface FooterProps {
   onOpenTerminal: () => void;
+  onOpenAdmin: () => void;
 }
 
-export default function Footer({ onOpenTerminal }: FooterProps) {
+export default function Footer({ onOpenTerminal, onOpenAdmin }: FooterProps) {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -20,7 +21,7 @@ export default function Footer({ onOpenTerminal }: FooterProps) {
           AKHIL FRANCIS &copy; 2026
         </p>
 
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <p className="text-xs tracking-wide text-[#999999]">
             Designed with intent / Built with curiosity
           </p>
@@ -31,6 +32,15 @@ export default function Footer({ onOpenTerminal }: FooterProps) {
           >
             <Terminal className="h-3 w-3 text-[#D7192D]" />
             <span>Ctrl+K</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            aria-label="Admin Login"
+            className="inline-flex items-center gap-1.5 border border-[#292929]/70 px-2.5 py-1 text-[11px] uppercase tracking-wider text-[#999999]/75 whitespace-nowrap shrink-0 transition-colors hover:border-[#D7192D] hover:text-[#F5F5F5]"
+          >
+            <Lock className="h-3 w-3" />
+            <span>Admin</span>
           </button>
         </div>
 

@@ -5,10 +5,11 @@ import {
   CERTIFICATION_TRACKS,
   EDUCATION_DATA,
   PROFILE,
-  SELECTED_PROJECTS,
   SKILLS_DATA,
   WORK_PROCESS,
+  type ProjectItem,
 } from '../data/portfolioData';
+import { usePortfolio } from '../context/PortfolioContext';
 
 interface OutputLine {
   id: string;
@@ -59,7 +60,7 @@ const SECTION_ANCHORS: Record<string, string> = {
   contact: '#contact',
 };
 
-function buildSearchResults(rawQuery: string): OutputLine[] {
+function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLine[] {
   const q = rawQuery.trim().toLowerCase();
   if (!q) {
     return [{ id: 'empty-search', text: 'Usage: search <keyword> (e.g., search owasp, search liver, search python)' }];
@@ -67,12 +68,12 @@ function buildSearchResults(rawQuery: string): OutputLine[] {
 
   const matches: OutputLine[] = [];
 
-  SELECTED_PROJECTS.forEach((p) => {
-    const haystack = `${p.title} ${p.category} ${p.summary} ${p.tools.join(' ')} ${p.focusAreas.join(' ')}`.toLowerCase();
+  projects.forEach((p, idx) => {
+    const haystack = `${p.title} ${p.category} ${p.description} ${p.techTags.join(' ')}`.toLowerCase();
     if (haystack.includes(q)) {
       matches.push({
         id: `proj-${p.id}`,
-        label: `Project ${p.number}`,
+        label: `Project ${String(idx + 1).padStart(2, '0')}`,
         text: `${p.title} — ${p.category}`,
         sectionId: '#projects',
       });
@@ -156,6 +157,7 @@ function buildSearchResults(rawQuery: string): OutputLine[] {
 }
 
 export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalProps) {
+  const { projects } = usePortfolio();
   const [input, setInput] = useState('');
   const [entries, setEntries] = useState<CommandEntry[]>([
     {
@@ -300,13 +302,13 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
         lines = [
           {
             id: 'p-head',
-            text: 'Featured Project: Liver Disease Identification through AI and ML',
+            text: `Selected Projects (${projects.length} total):`,
             accent: true,
           },
-          ...SELECTED_PROJECTS.map((p) => ({
+          ...projects.map((p, idx) => ({
             id: p.id,
-            label: p.number,
-            text: `${p.title} (${p.tools.join(', ')})`,
+            label: String(idx + 1).padStart(2, '0'),
+            text: `${p.title} [${p.category}]${p.techTags.length ? ` (${p.techTags.join(', ')})` : ''}`,
             sectionId: '#projects',
           })),
         ];
@@ -375,10 +377,10 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
           },
         ];
       } else if (cmd === 'search' || cmd === 'find' || cmd === 'grep') {
-        lines = buildSearchResults(arg);
+        lines = buildSearchResults(arg, projects);
       } else {
         // Treat unrecognized raw input as an intelligent search query
-        lines = buildSearchResults(trimmed);
+        lines = buildSearchResults(trimmed, projects);
       }
 
       setEntries((prev) => [
@@ -386,7 +388,7 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
         { id: Date.now() + Math.random(), command: trimmed, lines },
       ]);
     },
-    [closeModal, jumpToSection]
+    [closeModal, jumpToSection, projects]
   );
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

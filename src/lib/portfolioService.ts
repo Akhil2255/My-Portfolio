@@ -1,0 +1,468 @@
+import {
+  DEFAULT_CATEGORIES,
+  SELECTED_PROJECTS,
+  type CategoryItem,
+  type ProjectItem,
+} from '../data/portfolioData';
+import { isSupabaseConfigured, supabase } from './supabase';
+
+export interface ProjectRow {
+  id: string;
+  slug: string | null;
+  title: string;
+  description: string;
+  category: string;
+  tech_tags: string[] | null;
+  thumbnail_url: string | null;
+  github_url: string | null;
+  live_url: string | null;
+  is_featured: boolean;
+  display_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CategoryRow {
+  id: string;
+  name: string;
+  slug: string;
+  display_order: number;
+  created_at?: string;
+}
+
+export interface ProjectInput {
+  title: string;
+  description: string;
+  category: string;
+  techTags: string[];
+  thumbnailUrl: string;
+  githubUrl?: string;
+  liveUrl?: string;
+  isFeatured: boolean;
+  displayOrder: number;
+}
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024; // 5MB
+
+export function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || `item-${Date.now()}`;
+}
+
+export function isValidHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeOptionalHttpUrl(rawUrl?: string | null): string | null {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return null;
+  if (!isValidHttpUrl(trimmed)) {
+    throw new Error(`Invalid URL "${trimmed}". URLs must start with http:// or https://.`);
+  }
+  return trimmed;
+}
+
+export function sanitizeThumbnailUrl(rawUrl?: string | null): string {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) {
+    return trimmed;
+  }
+  if (isValidHttpUrl(trimmed)) {
+    return trimmed;
+  }
+  throw new Error('Thumbnail URL must be a valid http(s) URL or local asset path.');
+}
+
+function formatProjectNumber(index: number): string {
+  return String(index + 1).padStart(2, '0');
+}
+
+function mapRowToProject(row: ProjectRow, index: number): ProjectItem {
+  // Preserve optional rich modal details if slug matches a starter project
+  const legacyMatch = SELECTED_PROJECTS.find(
+    (p) => p.slug === row.slug || p.title.toLowerCase() === row.title.toLowerCase()
+  );
+
+  return {
+    id: row.id,
+    slug: row.slug ?? slugify(row.title),
+    number: formatProjectNumber(index),
+    title: row.title,
+    category: row.category || 'Other',
+    description: row.description,
+    thumbnailUrl: row.thumbnail_url || '',
+    thumbnailAlt: `${row.title} project preview`,
+    techTags: Array.isArray(row.tech_tags) ? row.tech_tags : [],
+    githubUrl: row.github_url || undefined,
+    liveUrl: row.live_url || undefined,
+    isFeatured: Boolean(row.is_featured),
+    displayOrder: typeof row.display_order === 'number' ? row.display_order : index + 1,
+    methodology: legacyMatch?.methodology,
+    scopeNote: legacyMatch?.scopeNote,
+    trendMetric: legacyMatch?.trendMetric,
+  };
+}
+
+export function buildDefaultCategoryItems(): CategoryItem[] {
+  return DEFAULT_CATEGORIES.map((name, index) => ({
+    id: `default-${slugify(name)}`,
+    name,
+    slug: slugify(name),
+    displayOrder: index + 1,
+    isDefault: true,
+  }));
+}
+
+export async function fetchProjectsAndCategories(): Promise<{
+  projects: ProjectItem[];
+  categories: CategoryItem[];
+  source: 'supabase' | 'fallback';
+  dbEmpty: boolean;
+}> {
+  const defaultCategories = buildDefaultCategoryItems();
+
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      projects: SELECTED_PROJECTS,
+      categories: defaultCategories,
+      source: 'fallback',
+      dbEmpty: false,
+    };
+  }
+
+  const [projectsRes, categoriesRes] = await Promise.all([
+    supabase
+      .from('projects')
+      .select('*')
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('categories')
+      .select('*')
+      .order('display_order', { ascending: true })
+      .order('name', { ascending: true }),
+  ]);
+
+  if (projectsRes.error) {
+    throw new Error(projectsRes.error.message || 'Failed to load projects from Supabase.');
+  }
+
+  const projectRows = (projectsRes.data ?? []) as ProjectRow[];
+  const categoryRows = (!categoriesRes.error ? (categoriesRes.data ?? []) : []) as CategoryRow[];
+
+  // Merge DB categories with default categories if DB categories are not seeded yet
+  const categoryMap = new Map<string, CategoryItem>();
+  if (categoryRows.length > 0) {
+    categoryRows.forEach((row) => {
+      categoryMap.set(row.name.toLowerCase(), {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        displayOrder: row.display_order,
+        isDefault: DEFAULT_CATEGORIES.includes(row.name),
+      });
+    });
+  } else {
+    defaultCategories.forEach((item) => {
+      categoryMap.set(item.name.toLowerCase(), item);
+    });
+  }
+
+  // Ensure any category present on an existing project is represented
+  projectRows.forEach((p, idx) => {
+    const key = (p.category || 'Other').toLowerCase();
+    if (!categoryMap.has(key)) {
+      categoryMap.set(key, {
+        id: `proj-cat-${slugify(p.category)}`,
+        name: p.category,
+        slug: slugify(p.category),
+        displayOrder: 100 + idx,
+      });
+    }
+  });
+
+  const mergedCategories = Array.from(categoryMap.values()).sort(
+    (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name)
+  );
+
+  // Sort featured/display_order cleanly: respect display_order first
+  const sortedProjects = projectRows
+    .slice()
+    .sort((a, b) => a.display_order - b.display_order)
+    .map((row, idx) => mapRowToProject(row, idx));
+
+  return {
+    projects: sortedProjects,
+    categories: mergedCategories,
+    source: 'supabase',
+    dbEmpty: sortedProjects.length === 0,
+  };
+}
+
+export async function checkIsPortfolioAdmin(email?: string | null): Promise<boolean> {
+  if (!supabase || !email) return false;
+  const { data, error } = await supabase
+    .from('admin_users')
+    .select('email')
+    .ilike('email', email)
+    .maybeSingle();
+
+  if (error) {
+    // If admin_users table doesn't exist yet or RLS blocks, report cleanly
+    return false;
+  }
+  return Boolean(data?.email);
+}
+
+export async function createProjectInDb(input: ProjectInput): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+  }
+
+  const title = input.title.trim();
+  const description = input.description.trim();
+  const category = input.category.trim() || 'Other';
+
+  if (!title) throw new Error('Project title is required.');
+  if (!description) throw new Error('Project description is required.');
+
+  const githubUrl = normalizeOptionalHttpUrl(input.githubUrl);
+  const liveUrl = normalizeOptionalHttpUrl(input.liveUrl);
+  const thumbnailUrl = sanitizeThumbnailUrl(input.thumbnailUrl);
+
+  const uniqueSlug = `${slugify(title)}-${Date.now().toString(36).slice(-4)}`;
+
+  const { error } = await supabase.from('projects').insert({
+    slug: uniqueSlug,
+    title,
+    description,
+    category,
+    tech_tags: input.techTags.map((t) => t.trim()).filter(Boolean),
+    thumbnail_url: thumbnailUrl,
+    github_url: githubUrl,
+    live_url: liveUrl,
+    is_featured: Boolean(input.isFeatured),
+    display_order: Number.isFinite(input.displayOrder) ? input.displayOrder : 1,
+  });
+
+  if (error) {
+    throw new Error(error.message || 'Unable to create project. Verify your admin permissions.');
+  }
+}
+
+export async function updateProjectInDb(id: string, input: ProjectInput): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const title = input.title.trim();
+  const description = input.description.trim();
+  const category = input.category.trim() || 'Other';
+
+  if (!title) throw new Error('Project title is required.');
+  if (!description) throw new Error('Project description is required.');
+
+  const githubUrl = normalizeOptionalHttpUrl(input.githubUrl);
+  const liveUrl = normalizeOptionalHttpUrl(input.liveUrl);
+  const thumbnailUrl = sanitizeThumbnailUrl(input.thumbnailUrl);
+
+  const { error } = await supabase
+    .from('projects')
+    .update({
+      title,
+      description,
+      category,
+      tech_tags: input.techTags.map((t) => t.trim()).filter(Boolean),
+      thumbnail_url: thumbnailUrl,
+      github_url: githubUrl,
+      live_url: liveUrl,
+      is_featured: Boolean(input.isFeatured),
+      display_order: Number.isFinite(input.displayOrder) ? input.displayOrder : 1,
+    })
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(error.message || 'Unable to update project.');
+  }
+}
+
+export async function deleteProjectInDb(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const { error } = await supabase.from('projects').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message || 'Unable to delete project.');
+  }
+}
+
+export async function toggleProjectFeaturedInDb(
+  id: string,
+  isFeatured: boolean
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const { error } = await supabase
+    .from('projects')
+    .update({ is_featured: isFeatured })
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(error.message || 'Unable to update featured status.');
+  }
+}
+
+export async function swapProjectOrderInDb(
+  first: { id: string; displayOrder: number },
+  second: { id: string; displayOrder: number }
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const [resA, resB] = await Promise.all([
+    supabase.from('projects').update({ display_order: second.displayOrder }).eq('id', first.id),
+    supabase.from('projects').update({ display_order: first.displayOrder }).eq('id', second.id),
+  ]);
+
+  if (resA.error || resB.error) {
+    throw new Error(
+      resA.error?.message || resB.error?.message || 'Unable to reorder projects.'
+    );
+  }
+}
+
+export async function createCategoryInDb(name: string, displayOrder = 50): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const cleanName = name.trim();
+  if (!cleanName) {
+    throw new Error('Category name cannot be empty.');
+  }
+  if (cleanName.length > 48) {
+    throw new Error('Category name must be 48 characters or fewer.');
+  }
+
+  const { error } = await supabase.from('categories').insert({
+    name: cleanName,
+    slug: slugify(cleanName),
+    display_order: displayOrder,
+  });
+
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error(`Category "${cleanName}" already exists.`);
+    }
+    throw new Error(error.message || 'Unable to create category.');
+  }
+}
+
+export async function deleteCategoryInDb(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const { error } = await supabase.from('categories').delete().eq('id', id);
+  if (error) {
+    throw new Error(error.message || 'Unable to delete category.');
+  }
+}
+
+export async function uploadThumbnailToStorage(file: File): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
+    throw new Error('Please upload a JPG, PNG, WebP, or GIF image.');
+  }
+
+  if (file.size > MAX_THUMBNAIL_BYTES) {
+    throw new Error('Image size must be 5 MB or less.');
+  }
+
+  const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const filePath = `thumbnails/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('project-thumbnails')
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type,
+    });
+
+  if (uploadError) {
+    throw new Error(
+      uploadError.message ||
+        'Image upload failed. Verify the "project-thumbnails" storage bucket and RLS policies exist.'
+    );
+  }
+
+  const { data } = supabase.storage.from('project-thumbnails').getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+export async function migrateStarterDataToSupabase(): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  // 1. Ensure default categories exist
+  const categoryPayloads = DEFAULT_CATEGORIES.map((name, idx) => ({
+    name,
+    slug: slugify(name),
+    display_order: idx + 1,
+  }));
+
+  const { error: catError } = await supabase
+    .from('categories')
+    .upsert(categoryPayloads, { onConflict: 'name', ignoreDuplicates: true });
+
+  if (catError) {
+    throw new Error(catError.message || 'Failed to seed default categories.');
+  }
+
+  // 2. Migrate starter projects
+  const projectPayloads = SELECTED_PROJECTS.map((p) => ({
+    slug: p.slug ?? p.id,
+    title: p.title,
+    description: p.description,
+    category: p.category,
+    tech_tags: p.techTags,
+    thumbnail_url: p.thumbnailUrl,
+    github_url: p.githubUrl ?? null,
+    live_url: p.liveUrl ?? null,
+    is_featured: p.isFeatured,
+    display_order: p.displayOrder,
+  }));
+
+  const { error: projError } = await supabase
+    .from('projects')
+    .upsert(projectPayloads, { onConflict: 'slug', ignoreDuplicates: true });
+
+  if (projError) {
+    throw new Error(projError.message || 'Failed to migrate starter projects.');
+  }
+}

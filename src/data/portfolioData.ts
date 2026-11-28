@@ -11,19 +11,40 @@ export interface ProjectTrendMetric {
   points: ProjectTrendPoint[];
 }
 
+export interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  displayOrder: number;
+  isDefault?: boolean;
+}
+
+export const DEFAULT_CATEGORIES: string[] = [
+  'AI / Machine Learning',
+  'Cybersecurity',
+  'Web Development',
+  'Data Science',
+  'App Development',
+  'Other',
+];
+
 export interface ProjectItem {
   id: string;
+  slug?: string;
   number: string;
   title: string;
   category: string;
-  summary: string;
-  thumbnail: string;
+  description: string;
+  thumbnailUrl: string;
   thumbnailAlt: string;
-  focusAreas: string[];
-  methodology: string[];
-  tools: string[];
-  scopeNote: string;
-  trendMetric: ProjectTrendMetric;
+  techTags: string[];
+  githubUrl?: string;
+  liveUrl?: string;
+  isFeatured: boolean;
+  displayOrder: number;
+  methodology?: string[];
+  scopeNote?: string;
+  trendMetric?: ProjectTrendMetric;
 }
 
 export interface EducationItem {
@@ -75,22 +96,25 @@ export const PROFILE = {
 
 export const SELECTED_PROJECTS: ProjectItem[] = [
   {
-    id: 'liver-ai-data',
+    id: 'liver-disease-prediction',
+    slug: 'liver-disease-prediction',
     number: '01',
-    title: 'Clinical Biomarker Preprocessing & Feature Engineering',
-    category: 'Liver Disease Identification through AI and ML',
-    summary:
-      'Data cleaning, missing-value imputation, outlier handling, and clinical feature scaling across liver function biomarkers to prepare reliable diagnostic training datasets.',
-    thumbnail: '/src/assets/images/project_liver_ai_ml_1795330218721.jpg',
-    thumbnailAlt: 'Dark obsidian and crimson neural diagnostic visualization for liver disease identification',
-    focusAreas: ['Clinical Biomarker Analysis', 'Data Normalization', 'Class Imbalance Handling'],
+    title: 'Liver Disease Prediction',
+    category: 'AI / Machine Learning',
+    description:
+      'Machine learning diagnostic system predicting liver disease risk from clinical biomarkers with balanced preprocessing and high-recall classification.',
+    thumbnailUrl: '/src/assets/images/project_liver_ai_ml_1795330218721.jpg',
+    thumbnailAlt: 'Dark obsidian and crimson neural diagnostic visualization for Liver Disease Prediction',
+    techTags: ['Python', 'Pandas', 'NumPy', 'Scikit-Learn'],
+    githubUrl: 'https://github.com/Akhil2255',
+    isFeatured: true,
+    displayOrder: 1,
     methodology: [
       'Cleaned patient clinical records by handling missing laboratory values and standardizing biochemical marker distributions.',
       'Analyzed feature correlations across bilirubin, liver enzymes, albumin, and protein ratios to surface key predictive indicators.',
       'Applied stratified train-test splitting and balanced sampling strategies to prevent model bias.',
     ],
-    tools: ['Python', 'Pandas', 'NumPy', 'Scikit-Learn'],
-    scopeNote: 'Module 01 of Liver Disease Identification through AI and ML — data foundation and clinical feature pipeline.',
+    scopeNote: 'Core diagnostic classification workflow built on clinical liver function biomarkers.',
     trendMetric: {
       label: 'Projected Risk Reduction',
       subtitle: 'Potential Data & Bias Risk',
@@ -106,22 +130,25 @@ export const SELECTED_PROJECTS: ProjectItem[] = [
     },
   },
   {
-    id: 'liver-ai-models',
+    id: 'supervised-ml-classification-comparison',
+    slug: 'supervised-ml-classification-comparison',
     number: '02',
     title: 'Supervised ML Classification & Model Comparison',
-    category: 'Liver Disease Identification through AI and ML',
-    summary:
-      'Comparative training and hyperparameter tuning across supervised machine learning classifiers to identify liver disease patterns with strong recall and diagnostic precision.',
-    thumbnail: '/src/assets/images/project_network_security_1795325041751.jpg',
+    category: 'Data Science',
+    description:
+      'Comparative benchmarking across Random Forest, Gradient Boosting, SVM, and Logistic Regression evaluated via ROC-AUC and F1-score.',
+    thumbnailUrl: '/src/assets/images/project_network_security_1795325041751.jpg',
     thumbnailAlt: 'Geometric dark node network with crimson signal connections representing ML classification',
-    focusAreas: ['Model Training & Tuning', 'Cross-Validation', 'Sensitivity & ROC-AUC'],
+    techTags: ['Python', 'Scikit-Learn', 'Cross-Validation', 'ROC-AUC'],
+    githubUrl: 'https://github.com/Akhil2255',
+    isFeatured: false,
+    displayOrder: 2,
     methodology: [
       'Trained and benchmarked classification algorithms including Random Forest, Gradient Boosting, SVM, and Logistic Regression.',
       'Evaluated diagnostic performance using confusion matrices, precision-recall balance, F1-score, and ROC-AUC metrics.',
       'Prioritized minimizing false negatives so high-risk liver disease cases are reliably flagged for clinical review.',
     ],
-    tools: ['Python', 'Scikit-Learn', 'Cross-Validation', 'Feature Importance'],
-    scopeNote: 'Module 02 of Liver Disease Identification through AI and ML — model selection and performance validation.',
+    scopeNote: 'Model selection and performance benchmarking across clinical classification baselines.',
     trendMetric: {
       label: 'Vulnerability Trend',
       subtitle: 'Potential False-Negative Risk',
@@ -137,22 +164,25 @@ export const SELECTED_PROJECTS: ProjectItem[] = [
     },
   },
   {
-    id: 'liver-ai-inference',
+    id: 'ai-diagnostic-prediction-pipeline',
+    slug: 'ai-diagnostic-prediction-pipeline',
     number: '03',
     title: 'AI Diagnostic Prediction Pipeline & Evaluation',
-    category: 'Liver Disease Identification through AI and ML',
-    summary:
-      'End-to-end prediction workflow combining trained model inference, input validation, and clear diagnostic risk output designed with secure application principles.',
-    thumbnail: '/src/assets/images/project_vuln_research_1795325041346.jpg',
+    category: 'AI / Machine Learning',
+    description:
+      'Reproducible inference workflow pairing serialized clinical scalers with strict input boundary validation and structured confidence reporting.',
+    thumbnailUrl: '/src/assets/images/project_vuln_research_1795325041346.jpg',
     thumbnailAlt: 'Obsidian geometric prism revealing crimson analytical core for diagnostic evaluation',
-    focusAreas: ['Inference Pipeline', 'Input Validation', 'Interpretable Output'],
+    techTags: ['Python', 'Model Serialization', 'Input Validation', 'Reporting'],
+    githubUrl: 'https://github.com/Akhil2255',
+    isFeatured: false,
+    displayOrder: 3,
     methodology: [
       'Packaged the preprocessing scaler and best-performing classifier into a reproducible inference pipeline.',
       'Enforced strict input boundary checks on clinical measurements before passing payloads to the prediction engine.',
       'Generated structured prediction confidence summaries to support transparent evaluation and future deployment.',
     ],
-    tools: ['Python', 'Model Serialization', 'Secure Input Handling', 'Evaluation Reporting'],
-    scopeNote: 'Module 03 of Liver Disease Identification through AI and ML — reproducible inference and validation workflow.',
+    scopeNote: 'Reproducible inference and validation workflow built with secure application principles.',
     trendMetric: {
       label: 'Risk Reduction',
       subtitle: 'Potential Input Exposure Trend',
