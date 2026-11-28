@@ -77,6 +77,8 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   const verifyRequestIdRef = useRef(0);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
+  const dataSourceRef = useRef<'supabase' | 'fallback'>('fallback');
+  dataSourceRef.current = dataSource;
 
   const verifyAdmin = useCallback(async (activeSession: Session | null) => {
     const requestId = ++verifyRequestIdRef.current;
@@ -157,6 +159,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   }, [refreshPortfolio]);
 
   useEffect(() => {
+    if (isAdmin && dataSourceRef.current === 'fallback') {
+      void refreshPortfolio();
+    }
+  }, [isAdmin, refreshPortfolio]);
+
+  useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setSession(null);
       setIsAdmin(false);
@@ -230,8 +238,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setAdminCheckLoading(true);
       await verifyAdmin(data.session);
+      void refreshPortfolio();
     }
-  }, [verifyAdmin]);
+  }, [refreshPortfolio, verifyAdmin]);
 
   const requestPasswordReset = useCallback(async (email: string) => {
     if (!supabase) {

@@ -29,6 +29,7 @@ import {
   createProjectInDb,
   deleteCategoryInDb,
   deleteProjectInDb,
+  isUuid,
   migrateStarterDataToSupabase,
   swapProjectOrderInDb,
   toggleProjectFeaturedInDb,
@@ -52,6 +53,9 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
   const {
     projects,
     categories,
+    loading: portfolioLoading,
+    error: portfolioError,
+    dataSource,
     dbEmpty,
     session,
     isAdmin,
@@ -77,6 +81,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
   // Confirmation dialogs
   const [deleteTarget, setDeleteTarget] = useState<ProjectItem | null>(null);
   const [deletingProject, setDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<{
     id: string;
@@ -141,23 +146,39 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
 
   const handleConfirmDeleteProject = async () => {
     if (!deleteTarget) return;
+    setDeleteError(null);
+    if (!isUuid(deleteTarget.id)) {
+      const msg =
+        'This project record is from local fallback data and does not have a Supabase database UUID. Click "Sync from Supabase" first.';
+      setDeleteError(msg);
+      showToast('error', msg);
+      return;
+    }
+
     setDeletingProject(true);
     try {
       await deleteProjectInDb(deleteTarget.id);
       await refreshPortfolio();
       showToast('success', `Deleted "${deleteTarget.title}".`);
       setDeleteTarget(null);
+      setDeleteError(null);
     } catch (err) {
-      showToast(
-        'error',
-        err instanceof Error ? err.message : 'Unable to delete project.'
-      );
+      const msg = err instanceof Error ? err.message : 'Unable to delete project.';
+      setDeleteError(msg);
+      showToast('error', msg);
     } finally {
       setDeletingProject(false);
     }
   };
 
   const handleToggleFeatured = async (project: ProjectItem) => {
+    if (!isUuid(project.id)) {
+      showToast(
+        'error',
+        'Cannot toggle featured status on a local fallback project. Sync from Supabase first.'
+      );
+      return;
+    }
     try {
       await toggleProjectFeaturedInDb(project.id, !project.isFeatured);
       await refreshPortfolio();
@@ -180,6 +201,14 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
     if (targetIndex < 0 || targetIndex >= projects.length) return;
     const current = projects[index];
     const neighbor = projects[targetIndex];
+
+    if (!isUuid(current.id) || !isUuid(neighbor.id)) {
+      showToast(
+        'error',
+        'Cannot reorder local fallback projects. Sync from Supabase first.'
+      );
+      return;
+    }
 
     const orderA = current.displayOrder === neighbor.displayOrder ? index + 1 : current.displayOrder;
     const orderB = current.displayOrder === neighbor.displayOrder ? targetIndex + 1 : neighbor.displayOrder;
@@ -524,6 +553,32 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
             </div>
           )}
 
+          {/* Fallback Data Warning Banner */}
+          {dataSource === 'fallback' && (
+            <div className="mt-6 flex flex-col justify-between gap-4 border border-[#D7192D] bg-[#D7192D]/10 p-5 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#D7192D]" />
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5]">
+                    Showing offline fallback projects (not synced with Supabase)
+                  </p>
+                  <p className="mt-1 text-xs text-[#999999]">
+                    {portfolioError ||
+                      'Live project records from public.projects could not be loaded yet. Sync from Supabase before editing or deleting.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={portfolioLoading}
+                onClick={() => void refreshPortfolio()}
+                className="shrink-0 border border-[#D7192D] bg-[#D7192D] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] transition-colors hover:bg-transparent disabled:opacity-50"
+              >
+                {portfolioLoading ? 'Syncing...' : 'Sync from Supabase'}
+              </button>
+            </div>
+          )}
+
           {/* Optional Starter Data Migration Prompt when Supabase table is empty */}
           {dbEmpty && (
             <div className="mt-6 flex flex-col justify-between gap-4 border border-[#D7192D]/60 bg-[#0C0C0C] p-5 sm:flex-row sm:items-center">
@@ -794,6 +849,13 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
                           <button
                             type="button"
                             onClick={() => {
+                              if (!isUuid(project.id)) {
+                                showToast(
+                                  'error',
+                                  'Cannot edit a local fallback project. Click "Sync from Supabase" first.'
+                                );
+                                return;
+                              }
                               setEditingProject(project);
                               setFormOpen(true);
                             }}
@@ -805,7 +867,10 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
 
                           <button
                             type="button"
-                            onClick={() => setDeleteTarget(project)}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(project);
+                            }}
                             className="inline-flex h-9 items-center gap-1.5 border border-[#292929] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#999999] transition-colors hover:border-[#D7192D] hover:bg-[#D7192D] hover:text-[#F5F5F5]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -904,7 +969,12 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
           aria-modal="true"
           aria-labelledby="delete-confirm-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-          onClick={() => !deletingProject && setDeleteTarget(null)}
+          onClick={() => {
+            if (!deletingProject) {
+              setDeleteTarget(null);
+              setDeleteError(null);
+            }
+          }}
         >
           <div
             className="w-full max-w-md border border-[#D7192D] bg-[#0C0C0C] p-6"
@@ -926,11 +996,22 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
               </span>
               ? This action cannot be undone.
             </p>
+            {deleteError && (
+              <div
+                role="alert"
+                className="mt-4 border border-[#D7192D] bg-[#D7192D]/10 px-3 py-2.5 text-xs text-[#F5F5F5]"
+              >
+                {deleteError}
+              </div>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
                 disabled={deletingProject}
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteError(null);
+                }}
                 className="border border-[#292929] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#999999] hover:text-[#F5F5F5]"
               >
                 Cancel

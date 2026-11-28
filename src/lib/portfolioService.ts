@@ -89,6 +89,12 @@ export function sanitizeThumbnailUrl(rawUrl?: string | null): string {
   throw new Error('Thumbnail URL must be a valid http(s) URL or local asset path.');
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value?: string | null): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
 function formatProjectNumber(index: number): string {
   return String(index + 1).padStart(2, '0');
 }
@@ -100,7 +106,7 @@ function mapRowToProject(row: ProjectRow, index: number): ProjectItem {
   );
 
   return {
-    id: row.id,
+    id: String(row.id).trim(),
     slug: row.slug ?? slugify(row.title),
     number: formatProjectNumber(index),
     title: row.title,
@@ -408,6 +414,13 @@ export async function updateProjectInDb(id: string, input: ProjectInput): Promis
     throw new Error('Supabase is not configured.');
   }
 
+  const cleanId = id?.trim();
+  if (!isUuid(cleanId)) {
+    throw new Error(
+      'Cannot update this project because it does not have a valid database UUID. Refresh projects from Supabase first.'
+    );
+  }
+
   const title = input.title.trim();
   const description = input.description.trim();
   const category = input.category.trim() || 'Other';
@@ -419,7 +432,7 @@ export async function updateProjectInDb(id: string, input: ProjectInput): Promis
   const liveUrl = normalizeOptionalHttpUrl(input.liveUrl);
   const thumbnailUrl = sanitizeThumbnailUrl(input.thumbnailUrl);
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('projects')
     .update({
       title,
@@ -432,10 +445,16 @@ export async function updateProjectInDb(id: string, input: ProjectInput): Promis
       is_featured: Boolean(input.isFeatured),
       display_order: Number.isFinite(input.displayOrder) ? input.displayOrder : 1,
     })
-    .eq('id', id);
+    .eq('id', cleanId)
+    .select('id');
 
   if (error) {
     throw new Error(error.message || 'Unable to update project.');
+  }
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Project update did not affect any rows. Verify the record exists and your admin RLS permissions are active.'
+    );
   }
 }
 
@@ -444,9 +463,26 @@ export async function deleteProjectInDb(id: string): Promise<void> {
     throw new Error('Supabase is not configured.');
   }
 
-  const { error } = await supabase.from('projects').delete().eq('id', id);
+  const cleanId = id?.trim();
+  if (!isUuid(cleanId)) {
+    throw new Error(
+      'Cannot delete this project because it does not have a valid database UUID. Refresh projects from Supabase first.'
+    );
+  }
+
+  const { data, error } = await supabase
+    .from('projects')
+    .delete()
+    .eq('id', cleanId)
+    .select('id');
+
   if (error) {
     throw new Error(error.message || 'Unable to delete project.');
+  }
+  if (!data || data.length === 0) {
+    throw new Error(
+      'Project was not deleted. It may have already been removed or blocked by Row Level Security.'
+    );
   }
 }
 
@@ -458,13 +494,24 @@ export async function toggleProjectFeaturedInDb(
     throw new Error('Supabase is not configured.');
   }
 
-  const { error } = await supabase
+  const cleanId = id?.trim();
+  if (!isUuid(cleanId)) {
+    throw new Error(
+      'Cannot update featured status because this project does not have a valid database UUID. Refresh projects from Supabase first.'
+    );
+  }
+
+  const { data, error } = await supabase
     .from('projects')
     .update({ is_featured: isFeatured })
-    .eq('id', id);
+    .eq('id', cleanId)
+    .select('id');
 
   if (error) {
     throw new Error(error.message || 'Unable to update featured status.');
+  }
+  if (!data || data.length === 0) {
+    throw new Error('Featured update did not affect any rows. Verify your admin permissions.');
   }
 }
 
@@ -476,15 +523,34 @@ export async function swapProjectOrderInDb(
     throw new Error('Supabase is not configured.');
   }
 
+  const firstId = first.id?.trim();
+  const secondId = second.id?.trim();
+  if (!isUuid(firstId) || !isUuid(secondId)) {
+    throw new Error(
+      'Cannot reorder projects because one or more items do not have a valid database UUID. Refresh projects from Supabase first.'
+    );
+  }
+
   const [resA, resB] = await Promise.all([
-    supabase.from('projects').update({ display_order: second.displayOrder }).eq('id', first.id),
-    supabase.from('projects').update({ display_order: first.displayOrder }).eq('id', second.id),
+    supabase
+      .from('projects')
+      .update({ display_order: second.displayOrder })
+      .eq('id', firstId)
+      .select('id'),
+    supabase
+      .from('projects')
+      .update({ display_order: first.displayOrder })
+      .eq('id', secondId)
+      .select('id'),
   ]);
 
   if (resA.error || resB.error) {
     throw new Error(
       resA.error?.message || resB.error?.message || 'Unable to reorder projects.'
     );
+  }
+  if (!resA.data?.length || !resB.data?.length) {
+    throw new Error('Project reorder did not affect both rows. Verify your admin permissions.');
   }
 }
 
@@ -520,9 +586,22 @@ export async function deleteCategoryInDb(id: string): Promise<void> {
     throw new Error('Supabase is not configured.');
   }
 
-  const { error } = await supabase.from('categories').delete().eq('id', id);
+  const cleanId = id?.trim();
+  if (!isUuid(cleanId)) {
+    throw new Error('Cannot delete a default or unsynced category without a database UUID.');
+  }
+
+  const { data, error } = await supabase
+    .from('categories')
+    .delete()
+    .eq('id', cleanId)
+    .select('id');
+
   if (error) {
     throw new Error(error.message || 'Unable to delete category.');
+  }
+  if (!data || data.length === 0) {
+    throw new Error('Category was not deleted. Verify it exists and your admin permissions are active.');
   }
 }
 
