@@ -165,7 +165,7 @@ export default function SelectedProjects() {
           </div>
         ) : (
           <motion.div layout className="mt-8 flex flex-col gap-6">
-            <AnimatePresence mode="popLayout">
+            <AnimatePresence initial={false} mode="popLayout">
               {filteredProjects.map((project, index) => {
                 const hasFailed = failedImages[project.id] || !project.thumbnailUrl;
                 const displayNum = String(index + 1).padStart(2, '0');
@@ -178,8 +178,6 @@ export default function SelectedProjects() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                    data-swarm="box"
-                    data-swarm-label={`Project ${displayNum}`}
                     onClick={() => setSelectedProject(project)}
                     className="group grid w-full cursor-pointer grid-cols-1 items-center gap-6 border border-[#292929] bg-[#0C0C0C] p-5 text-left transition-all duration-200 hover:border-[#D7192D] hover:bg-[#111111] md:grid-cols-12 md:p-6"
                   >

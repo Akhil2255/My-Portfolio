@@ -155,12 +155,14 @@ export default function SwarmRebuild() {
     document.documentElement.classList.remove('swarm-active');
     revealedElementsRef.current.forEach((el) => {
       el.removeAttribute('data-swarm-revealed');
+      el.removeAttribute('data-swarm-pending');
       el.style.clipPath = '';
       el.style.transition = '';
     });
     const allTargets = document.querySelectorAll<HTMLElement>('[data-swarm]');
     allTargets.forEach((el) => {
       el.removeAttribute('data-swarm-revealed');
+      el.removeAttribute('data-swarm-pending');
       el.style.clipPath = '';
       el.style.transition = '';
     });
@@ -280,11 +282,13 @@ export default function SwarmRebuild() {
     const targetStates: ('pending' | 'building' | 'done')[] = targets.map((el) => {
       const rect = el.getBoundingClientRect();
       if (rect.bottom < 0) {
+        el.removeAttribute('data-swarm-pending');
         el.setAttribute('data-swarm-revealed', 'true');
         el.style.clipPath = '';
         return 'done';
       }
       el.removeAttribute('data-swarm-revealed');
+      el.setAttribute('data-swarm-pending', 'true');
       el.style.clipPath = '';
       return 'pending';
     });
@@ -318,6 +322,7 @@ export default function SwarmRebuild() {
         if (targetStates[i] !== 'pending') continue;
         const rect = targets[i].getBoundingClientRect();
         if (rect.bottom < -40) {
+          targets[i].removeAttribute('data-swarm-pending');
           targets[i].setAttribute('data-swarm-revealed', 'true');
           targets[i].style.clipPath = '';
           targetStates[i] = 'done';
@@ -436,10 +441,12 @@ export default function SwarmRebuild() {
           syncBoxes();
 
           if (kind === 'text') {
+            el.removeAttribute('data-swarm-pending');
             el.setAttribute('data-swarm-revealed', 'true');
             el.style.clipPath = `inset(0 ${Math.round((1 - eased) * 100)}% 0 0)`;
             if (s % 2 === 1) swarmAudio.playTypeTick();
           } else if (kind === 'image') {
+            el.removeAttribute('data-swarm-pending');
             el.setAttribute('data-swarm-revealed', 'true');
             el.style.clipPath = `inset(0 0 ${Math.round((1 - eased) * 100)}% 0)`;
           }
@@ -450,6 +457,7 @@ export default function SwarmRebuild() {
         if (runIdRef.current !== myRunId) return;
 
         el.style.transition = 'opacity 140ms ease-out';
+        el.removeAttribute('data-swarm-pending');
         el.setAttribute('data-swarm-revealed', 'true');
         el.style.clipPath = '';
         targetStates[myIndex] = 'done';

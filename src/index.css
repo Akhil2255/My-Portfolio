@@ -54,8 +54,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Swarm Rebuild active canvas isolation */
-html.swarm-active [data-swarm]:not([data-swarm-revealed="true"]) {
+/* Swarm Rebuild active canvas isolation (only hides elements explicitly queued by SwarmRebuild) */
+html.swarm-active [data-swarm][data-swarm-pending="true"] {
   opacity: 0 !important;
   pointer-events: none !important;
 }
