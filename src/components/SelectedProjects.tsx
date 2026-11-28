@@ -27,24 +27,40 @@ export default function SelectedProjects() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedProject]);
 
-  // Keep activeCategory valid if categories list changes from admin
+  // Keep activeCategory valid if projects or categories change from admin
   useEffect(() => {
     if (activeCategory === 'All') return;
-    const exists =
-      categories.some((c) => c.name === activeCategory) ||
-      projects.some((p) => p.category === activeCategory);
-    if (!exists) {
+    const hasProjectsInCategory = projects.some((p) => p.category === activeCategory);
+    if (!hasProjectsInCategory) {
       setActiveCategory('All');
     }
-  }, [activeCategory, categories, projects]);
+  }, [activeCategory, projects]);
 
   const filterOptions = useMemo(() => {
-    const names = new Set<string>();
-    categories.forEach((c) => names.add(c.name));
+    const projectCategoryCounts = new Map<string, number>();
     projects.forEach((p) => {
-      if (p.category) names.add(p.category);
+      if (p.category) {
+        projectCategoryCounts.set(
+          p.category,
+          (projectCategoryCounts.get(p.category) ?? 0) + 1
+        );
+      }
     });
-    return ['All', ...Array.from(names)];
+
+    const names = new Set<string>();
+    categories.forEach((c) => {
+      if ((projectCategoryCounts.get(c.name) ?? 0) > 0) {
+        names.add(c.name);
+      }
+    });
+    projects.forEach((p) => {
+      if (p.category && (projectCategoryCounts.get(p.category) ?? 0) > 0) {
+        names.add(p.category);
+      }
+    });
+
+    const activeCategories = Array.from(names);
+    return activeCategories.length > 0 ? ['All', ...activeCategories] : [];
   }, [categories, projects]);
 
   const filteredProjects = useMemo(() => {
@@ -78,44 +94,46 @@ export default function SelectedProjects() {
           </p>
         </div>
 
-        {/* Category Filter Buttons */}
-        <div
-          role="tablist"
-          aria-label="Filter projects by category"
-          className="mt-8 flex flex-wrap items-center gap-2"
-        >
-          {filterOptions.map((category) => {
-            const isActive = activeCategory === category;
-            const count =
-              category === 'All'
-                ? projects.length
-                : projects.filter((p) => p.category === category).length;
+        {/* Category Filter Buttons (only categories with >= 1 project) */}
+        {filterOptions.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Filter projects by category"
+            className="mt-8 flex flex-wrap items-center gap-2"
+          >
+            {filterOptions.map((category) => {
+              const isActive = activeCategory === category;
+              const count =
+                category === 'All'
+                  ? projects.length
+                  : projects.filter((p) => p.category === category).length;
 
-            return (
-              <button
-                key={category}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveCategory(category)}
-                className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D7192D] ${
-                  isActive
-                    ? 'border-[#D7192D] bg-[#D7192D] text-[#F5F5F5]'
-                    : 'border-[#292929] bg-[#0C0C0C] text-[#999999] hover:border-[#D7192D]/70 hover:text-[#F5F5F5]'
-                }`}
-              >
-                <span>{formatFilterLabel(category)}</span>
-                <span
-                  className={`font-mono text-[10px] tabular-nums ${
-                    isActive ? 'text-[#F5F5F5]/90' : 'text-[#999999]/70'
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveCategory(category)}
+                  className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D7192D] ${
+                    isActive
+                      ? 'border-[#D7192D] bg-[#D7192D] text-[#F5F5F5]'
+                      : 'border-[#292929] bg-[#0C0C0C] text-[#999999] hover:border-[#D7192D]/70 hover:text-[#F5F5F5]'
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{formatFilterLabel(category)}</span>
+                  <span
+                    className={`font-mono text-[10px] tabular-nums ${
+                      isActive ? 'text-[#F5F5F5]/90' : 'text-[#999999]/70'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Project Cards List */}
         {loading && projects.length === 0 ? (

@@ -273,3 +273,6 @@ values
     3
   )
 on conflict (slug) do nothing;
+
+-- 7. Refresh PostgREST schema cache
+notify pgrst, 'reload schema';
