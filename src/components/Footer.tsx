@@ -1,4 +1,5 @@
 import { ArrowUp, Lock, Terminal } from 'lucide-react';
+import { usePortfolio } from '../context/PortfolioContext';
 
 interface FooterProps {
   onOpenTerminal: () => void;
@@ -6,6 +7,8 @@ interface FooterProps {
 }
 
 export default function Footer({ onOpenTerminal, onOpenAdmin }: FooterProps) {
+  const { profile } = usePortfolio();
+
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -18,7 +21,7 @@ export default function Footer({ onOpenTerminal, onOpenAdmin }: FooterProps) {
     >
       <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-6 sm:flex-row sm:items-center">
         <p className="font-display text-sm font-semibold uppercase tracking-[0.18em] text-[#F5F5F5]">
-          AKHIL FRANCIS &copy; 2026
+          {profile.fullName} &copy; 2026
         </p>
 
         <div className="flex flex-wrap items-center gap-3">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
-import { PROFILE } from '../data/portfolioData';
+import { usePortfolio } from '../context/PortfolioContext';
 
 const NAV_LINKS = [
   { label: 'Projects', href: '#projects' },
@@ -10,6 +10,7 @@ const NAV_LINKS = [
 ];
 
 export default function Navbar() {
+  const { profile } = usePortfolio();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -22,7 +23,7 @@ export default function Navbar() {
           data-swarm-label="Brand"
           className="font-display text-xl font-bold tracking-wider text-[#F5F5F5] whitespace-nowrap shrink-0 transition-colors duration-200 hover:text-[#D7192D] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D7192D]"
         >
-          {PROFILE.brandName}
+          {profile.brandName}
         </a>
 
         {/* Zone 2: Concise single-line navigation links */}

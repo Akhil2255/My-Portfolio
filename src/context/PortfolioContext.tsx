@@ -9,10 +9,26 @@ import {
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
+  CERTIFICATION_TRACKS,
+  DEFAULT_CMS_CONTACT,
+  DEFAULT_CMS_PROFILE,
+  DEFAULT_SKILL_CATEGORIES,
+  EDUCATION_DATA,
   SELECTED_PROJECTS,
+  SKILLS_DATA,
   type CategoryItem,
+  type CertificationTrack,
+  type ContactData,
+  type EducationItem,
+  type ProfileData,
   type ProjectItem,
+  type SkillCategoryItem,
+  type SkillItem,
 } from '../data/portfolioData';
+import {
+  fetchAllCmsData,
+  type CmsTableStatus,
+} from '../lib/cmsService';
 import {
   buildDefaultCategoryItems,
   checkPortfolioAdminAccess,
@@ -30,6 +46,14 @@ import {
 interface PortfolioContextValue {
   projects: ProjectItem[];
   categories: CategoryItem[];
+  profile: ProfileData;
+  education: EducationItem[];
+  skillCategories: SkillCategoryItem[];
+  skills: SkillItem[];
+  certifications: CertificationTrack[];
+  contact: ContactData;
+  cmsTableStatus: CmsTableStatus;
+  cmsLoading: boolean;
   loading: boolean;
   error: string | null;
   dataSource: 'supabase' | 'fallback';
@@ -43,6 +67,7 @@ interface PortfolioContextValue {
   isPasswordRecovery: boolean;
   recoveryUrlError: string | null;
   refreshPortfolio: () => Promise<void>;
+  refreshCms: () => Promise<void>;
   recheckAdminAccess: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
@@ -51,11 +76,34 @@ interface PortfolioContextValue {
   signOut: () => Promise<void>;
 }
 
+const DEFAULT_CMS_TABLE_STATUS: CmsTableStatus = {
+  profile: false,
+  education: false,
+  skillCategories: false,
+  skills: false,
+  certifications: false,
+  contact: false,
+};
+
 const PortfolioContext = createContext<PortfolioContextValue | null>(null);
 
 export function PortfolioProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<ProjectItem[]>(SELECTED_PROJECTS);
   const [categories, setCategories] = useState<CategoryItem[]>(buildDefaultCategoryItems);
+  const [profile, setProfile] = useState<ProfileData>(DEFAULT_CMS_PROFILE);
+  const [education, setEducation] = useState<EducationItem[]>(EDUCATION_DATA);
+  const [skillCategories, setSkillCategories] = useState<SkillCategoryItem[]>(
+    DEFAULT_SKILL_CATEGORIES
+  );
+  const [skills, setSkills] = useState<SkillItem[]>(SKILLS_DATA);
+  const [certifications, setCertifications] =
+    useState<CertificationTrack[]>(CERTIFICATION_TRACKS);
+  const [contact, setContact] = useState<ContactData>(DEFAULT_CMS_CONTACT);
+  const [cmsTableStatus, setCmsTableStatus] = useState<CmsTableStatus>(
+    DEFAULT_CMS_TABLE_STATUS
+  );
+  const [cmsLoading, setCmsLoading] = useState(true);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dataSource, setDataSource] = useState<'supabase' | 'fallback'>('fallback');
@@ -133,6 +181,24 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
     await verifyAdmin(activeSession);
   }, [verifyAdmin]);
 
+  const refreshCms = useCallback(async () => {
+    setCmsLoading(true);
+    try {
+      const bundle = await fetchAllCmsData();
+      setProfile(bundle.profile);
+      setEducation(bundle.education);
+      setSkillCategories(bundle.skillCategories);
+      setSkills(bundle.skills);
+      setCertifications(bundle.certifications);
+      setContact(bundle.contact);
+      setCmsTableStatus(bundle.tableStatus);
+    } catch {
+      // Keep current/default values safely
+    } finally {
+      setCmsLoading(false);
+    }
+  }, []);
+
   const refreshPortfolio = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -156,13 +222,18 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshPortfolio();
-  }, [refreshPortfolio]);
+    void refreshCms();
+  }, [refreshPortfolio, refreshCms]);
 
   useEffect(() => {
-    if (isAdmin && dataSourceRef.current === 'fallback') {
-      void refreshPortfolio();
+    if (isAdmin) {
+      if (dataSourceRef.current === 'fallback') {
+        void refreshPortfolio();
+      }
+      // Refresh CMS with authenticated admin session so disabled items also appear in /admin
+      void refreshCms();
     }
-  }, [isAdmin, refreshPortfolio]);
+  }, [isAdmin, refreshPortfolio, refreshCms]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -239,8 +310,9 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       setAdminCheckLoading(true);
       await verifyAdmin(data.session);
       void refreshPortfolio();
+      void refreshCms();
     }
-  }, [refreshPortfolio, verifyAdmin]);
+  }, [refreshCms, refreshPortfolio, verifyAdmin]);
 
   const requestPasswordReset = useCallback(async (email: string) => {
     if (!supabase) {
@@ -296,6 +368,14 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
       value={{
         projects,
         categories,
+        profile,
+        education,
+        skillCategories,
+        skills,
+        certifications,
+        contact,
+        cmsTableStatus,
+        cmsLoading,
         loading,
         error,
         dataSource,
@@ -309,6 +389,7 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
         isPasswordRecovery,
         recoveryUrlError,
         refreshPortfolio,
+        refreshCms,
         recheckAdminAccess,
         signInWithEmail,
         requestPasswordReset,

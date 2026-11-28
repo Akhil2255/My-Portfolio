@@ -47,25 +47,96 @@ export interface ProjectItem {
   trendMetric?: ProjectTrendMetric;
 }
 
+export interface SocialLinkItem {
+  label: string;
+  url: string;
+}
+
+export interface ProfileData {
+  id?: string;
+  brandName: string;
+  greeting: string;
+  fullName: string;
+  professionalTitle: string;
+  tagline: string;
+  shortIntro: string;
+  heroDescription: string;
+  aboutHeading: string;
+  fullBiography: string;
+  yearsOfExperience: string;
+  availability: string;
+  areasOfInterest: string[];
+  personalHighlights: string[];
+  profileImageUrl: string | null;
+  profileImagePosition: string;
+  profileImageZoom: number;
+}
+
+export interface ContactData {
+  id?: string;
+  email: string;
+  city: string;
+  country: string;
+  phone: string;
+  linkedinUrl: string;
+  githubUrl: string;
+  websiteUrl: string;
+  otherLinks: SocialLinkItem[];
+}
+
 export interface EducationItem {
+  id: string;
+  slug?: string;
   level: string;
   degree: string;
   institution: string;
+  courseSpecialization?: string;
+  startYear: string;
+  endYear?: string;
+  isCurrent: boolean;
   year: string;
+  gradeCgpa?: string;
   details: string;
+  location?: string;
+  institutionLogoUrl?: string;
+  displayOrder: number;
+  isEnabled: boolean;
 }
 
 export interface CertificationTrack {
+  id: string;
+  slug?: string;
   name: string;
   issuer: string;
+  issueDate: string;
+  expirationDate?: string;
+  credentialId?: string;
+  credentialUrl?: string;
+  certificateFileUrl?: string;
   status: string;
   description: string;
+  displayOrder: number;
+  isEnabled: boolean;
+}
+
+export interface SkillCategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  displayOrder: number;
 }
 
 export interface SkillItem {
+  id: string;
+  slug?: string;
   name: string;
-  category: 'Offensive' | 'Network' | 'Foundations';
+  categoryId?: string | null;
+  category: string;
+  proficiencyLevel?: string;
+  iconUrl?: string;
   context: string;
+  displayOrder: number;
+  isEnabled: boolean;
 }
 
 export interface ProcessStage {
@@ -74,6 +145,12 @@ export interface ProcessStage {
   iconName: 'Compass' | 'Radar' | 'ShieldAlert' | 'FileText' | 'CheckCircle2';
   description: string;
 }
+
+export const FALLBACK_CYBER_ILLUSTRATION =
+  '/src/assets/images/hero_cyber_shield_1795325041033.jpg';
+
+export const DEFAULT_PORTRAIT_IMAGE =
+  '/src/assets/images/akhil_hero_portrait_1795335951148.jpg';
 
 export const PROFILE = {
   brandName: 'AKHIL FRANCIS',
@@ -92,6 +169,47 @@ export const PROFILE = {
     { value: '05', label: 'Methodology Stages' },
     { value: '11', label: 'Technical Proficiencies' },
   ],
+};
+
+export const DEFAULT_CMS_PROFILE: ProfileData = {
+  brandName: PROFILE.brandName,
+  greeting: PROFILE.greeting,
+  fullName: PROFILE.fullName,
+  professionalTitle: PROFILE.role,
+  tagline: 'Curious by nature, ethical by practice, and always learning.',
+  shortIntro: PROFILE.intro,
+  heroDescription:
+    'Focused on offensive web security, vulnerability research, and practical AI/ML engineering.',
+  aboutHeading: 'About Me',
+  fullBiography:
+    'I am an MCA student and aspiring penetration tester focused on understanding how modern web applications, networks, and AI-driven workflows behave under adversarial conditions. My approach pairs hands-on offensive assessment with structured engineering remediation.',
+  yearsOfExperience: '2+ Years Labs & Projects',
+  availability: PROFILE.availability,
+  areasOfInterest: [
+    'Web Application Security',
+    'Penetration Testing',
+    'OWASP Top 10',
+    'Applied Machine Learning',
+  ],
+  personalHighlights: [
+    'Certified Junior Ethical Penetration Tester (CJEPT)',
+    'OWASP Secure Web Development',
+    'Hands-on Burp Suite & Nmap Assessments',
+  ],
+  profileImageUrl: DEFAULT_PORTRAIT_IMAGE,
+  profileImagePosition: '50% 18%',
+  profileImageZoom: 1,
+};
+
+export const DEFAULT_CMS_CONTACT: ContactData = {
+  email: PROFILE.email,
+  city: 'Kerala',
+  country: 'India',
+  phone: '',
+  linkedinUrl: PROFILE.linkedin,
+  githubUrl: PROFILE.github,
+  websiteUrl: '',
+  otherLinks: [],
 };
 
 export const SELECTED_PROJECTS: ProjectItem[] = [
@@ -201,116 +319,226 @@ export const SELECTED_PROJECTS: ProjectItem[] = [
 
 export const EDUCATION_DATA: EducationItem[] = [
   {
+    id: 'default-edu-mca',
+    slug: 'mca-lead-college',
     level: 'Postgraduate',
     degree: 'Master of Computer Applications (MCA)',
     institution: 'LEAD College (Autonomous)',
-    year: '2026 – 2028',
+    courseSpecialization: 'Enterprise Software, Cloud & Cybersecurity',
+    startYear: '2026',
+    endYear: '2028',
+    isCurrent: true,
+    year: '2026 – Present',
     details:
       'Advancing expertise in enterprise software systems, applied machine learning, cloud infrastructure, and cybersecurity engineering.',
+    location: 'Kerala, India',
+    displayOrder: 1,
+    isEnabled: true,
   },
   {
+    id: 'default-edu-bca',
+    slug: 'bca-naipunnya',
     level: 'Undergraduate',
     degree: 'Bachelor of Computer Applications (BCA)',
     institution: 'Naipunnya Institute of Management and Technology',
+    courseSpecialization: 'Computer Applications & Web Security',
+    startYear: '2023',
+    endYear: '2026',
+    isCurrent: false,
     year: '2023 – 2026',
     details:
       'Built a strong academic foundation in computer networks, operating systems, database management, programming, and web security.',
+    location: 'Kerala, India',
+    displayOrder: 2,
+    isEnabled: true,
   },
 ];
 
 export const CERTIFICATION_TRACKS: CertificationTrack[] = [
   {
+    id: 'default-cert-jpt',
+    slug: 'junior-penetration-tester',
     name: 'Junior Penetration Tester',
     issuer: 'Self-Paced Track',
+    issueDate: '2026',
     status: 'Learning Phase',
     description:
       'Active hands-on training in reconnaissance, service enumeration, web exploitation, and structured vulnerability reporting.',
+    displayOrder: 1,
+    isEnabled: true,
   },
   {
+    id: 'default-cert-cjept',
+    slug: 'cjept-offenso',
     name: 'CJEPT (Certified Junior Ethical Penetration Tester)',
     issuer: 'Offenso Academy',
+    issueDate: '2025',
     status: 'Certified',
     description:
       'Practical ethical hacking credential covering network scanning, web vulnerability testing, and post-exploitation fundamentals.',
+    displayOrder: 2,
+    isEnabled: true,
   },
   {
+    id: 'default-cert-snowflake',
+    slug: 'snowflake-sql',
     name: 'Snowflake SQL',
     issuer: 'ICT Academy',
+    issueDate: '2025',
     status: 'Completed',
     description:
       'Cloud data warehousing, relational querying, schema design, and structured SQL analytics on the Snowflake platform.',
+    displayOrder: 3,
+    isEnabled: true,
   },
   {
+    id: 'default-cert-devops',
+    slug: 'devops-fundamentals',
     name: 'DevOps Fundamentals',
     issuer: 'NeST Digital',
+    issueDate: '2025',
     status: 'Completed',
     description:
       'Foundational CI/CD pipelines, version control workflows, container basics, and collaborative delivery practices.',
+    displayOrder: 4,
+    isEnabled: true,
   },
   {
+    id: 'default-cert-owasp',
+    slug: 'secure-web-owasp',
     name: 'Secure Web Application Development: An OWASP Approach',
     issuer: 'NeST Digital',
+    issueDate: '2025',
     status: 'Completed',
     description:
       'Defensive coding standards and remediation techniques mapped directly to OWASP Top 10 web application risks.',
+    displayOrder: 5,
+    isEnabled: true,
   },
+];
+
+export const DEFAULT_SKILL_CATEGORIES: SkillCategoryItem[] = [
+  { id: 'default-sc-pentest', name: 'Penetration Testing', slug: 'penetration-testing', displayOrder: 1 },
+  { id: 'default-sc-network', name: 'Networking', slug: 'networking', displayOrder: 2 },
+  { id: 'default-sc-prog', name: 'Programming Languages', slug: 'programming-languages', displayOrder: 3 },
+  { id: 'default-sc-cyber', name: 'Cybersecurity', slug: 'cybersecurity', displayOrder: 4 },
+  { id: 'default-sc-aiml', name: 'AI & Machine Learning', slug: 'ai-machine-learning', displayOrder: 5 },
+  { id: 'default-sc-tools', name: 'Frameworks & Tools', slug: 'frameworks-tools', displayOrder: 6 },
+  { id: 'default-sc-db', name: 'Databases', slug: 'databases', displayOrder: 7 },
+  { id: 'default-sc-cloud', name: 'Cloud & DevOps', slug: 'cloud-devops', displayOrder: 8 },
+  { id: 'default-sc-other', name: 'Other', slug: 'other', displayOrder: 9 },
 ];
 
 export const SKILLS_DATA: SkillItem[] = [
   {
+    id: 'default-skill-webapp',
+    slug: 'web-app-pentesting',
     name: 'Web Application Penetration Testing',
-    category: 'Offensive',
+    category: 'Penetration Testing',
+    proficiencyLevel: 'Intermediate',
     context: 'Manual assessment of web apps, REST endpoints, authentication flows, and business logic.',
+    displayOrder: 1,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-owasp',
+    slug: 'owasp-top-10',
     name: 'OWASP Top 10',
-    category: 'Offensive',
+    category: 'Cybersecurity',
+    proficiencyLevel: 'Intermediate',
     context: 'Systematic testing against broken access control, injection, cryptographic failures, and SSRF.',
+    displayOrder: 2,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-burp',
+    slug: 'burp-suite',
     name: 'Burp Suite',
-    category: 'Offensive',
+    category: 'Frameworks & Tools',
+    proficiencyLevel: 'Intermediate',
     context: 'HTTP/S interception, request tampering with Repeater, Intruder payloads, and session analysis.',
+    displayOrder: 3,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-nmap',
+    slug: 'nmap',
     name: 'Nmap',
-    category: 'Network',
+    category: 'Networking',
+    proficiencyLevel: 'Intermediate',
     context: 'Host discovery, SYN/service version scanning, and NSE script enumeration.',
+    displayOrder: 4,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-linux',
+    slug: 'linux',
     name: 'Linux',
-    category: 'Foundations',
+    category: 'Frameworks & Tools',
+    proficiencyLevel: 'Intermediate',
     context: 'Command-line administration, permissions auditing, bash scripting, and hardened lab setups.',
+    displayOrder: 5,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-python',
+    slug: 'python',
     name: 'Python',
-    category: 'Foundations',
+    category: 'Programming Languages',
+    proficiencyLevel: 'Intermediate',
     context: 'Building machine learning workflows, custom enumeration helpers, and security automation scripts.',
+    displayOrder: 6,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-netsec',
+    slug: 'network-security',
     name: 'Network Security',
-    category: 'Network',
+    category: 'Networking',
+    proficiencyLevel: 'Intermediate',
     context: 'Understanding TCP/IP fundamentals, firewall boundaries, segmentation, and service exposure.',
+    displayOrder: 7,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-vuln',
+    slug: 'vulnerability-assessment',
     name: 'Vulnerability Assessment',
-    category: 'Offensive',
+    category: 'Penetration Testing',
+    proficiencyLevel: 'Intermediate',
     context: 'Identifying, validating, and risk-rating misconfigurations without false-positive noise.',
+    displayOrder: 8,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-wireshark',
+    slug: 'wireshark',
     name: 'Wireshark',
-    category: 'Network',
+    category: 'Networking',
+    proficiencyLevel: 'Intermediate',
     context: 'Deep packet inspection, protocol troubleshooting, and credential/traffic hygiene review.',
+    displayOrder: 9,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-metasploit',
+    slug: 'metasploit',
     name: 'Metasploit',
-    category: 'Offensive',
+    category: 'Penetration Testing',
+    proficiencyLevel: 'Foundational',
     context: 'Controlled module verification, post-exploitation understanding, and lab validation.',
+    displayOrder: 10,
+    isEnabled: true,
   },
   {
+    id: 'default-skill-reporting',
+    slug: 'security-reporting',
     name: 'Security Reporting',
-    category: 'Foundations',
+    category: 'Cybersecurity',
+    proficiencyLevel: 'Intermediate',
     context: 'Translating technical findings into clear executive summaries, reproduction steps, and fixes.',
+    displayOrder: 11,
+    isEnabled: true,
   },
 ];
 

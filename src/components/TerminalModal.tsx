@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Terminal, X } from 'lucide-react';
 import {
-  CERTIFICATION_TRACKS,
-  EDUCATION_DATA,
-  PROFILE,
-  SKILLS_DATA,
   WORK_PROCESS,
+  type CertificationTrack,
+  type ContactData,
+  type EducationItem,
+  type ProfileData,
   type ProjectItem,
+  type SkillItem,
 } from '../data/portfolioData';
 import { usePortfolio } from '../context/PortfolioContext';
 
@@ -60,7 +61,15 @@ const SECTION_ANCHORS: Record<string, string> = {
   contact: '#contact',
 };
 
-function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLine[] {
+interface SearchSource {
+  projects: ProjectItem[];
+  education: EducationItem[];
+  certifications: CertificationTrack[];
+  skills: SkillItem[];
+  contact: ContactData;
+}
+
+function buildSearchResults(rawQuery: string, data: SearchSource): OutputLine[] {
   const q = rawQuery.trim().toLowerCase();
   if (!q) {
     return [{ id: 'empty-search', text: 'Usage: search <keyword> (e.g., search owasp, search liver, search python)' }];
@@ -68,7 +77,7 @@ function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLi
 
   const matches: OutputLine[] = [];
 
-  projects.forEach((p, idx) => {
+  data.projects.forEach((p, idx) => {
     const haystack = `${p.title} ${p.category} ${p.description} ${p.techTags.join(' ')}`.toLowerCase();
     if (haystack.includes(q)) {
       matches.push({
@@ -80,11 +89,11 @@ function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLi
     }
   });
 
-  EDUCATION_DATA.forEach((edu, idx) => {
+  data.education.forEach((edu, idx) => {
     const haystack = `${edu.degree} ${edu.institution} ${edu.year} ${edu.details}`.toLowerCase();
     if (haystack.includes(q)) {
       matches.push({
-        id: `edu-${idx}`,
+        id: `edu-${edu.id || idx}`,
         label: edu.level,
         text: `${edu.degree} · ${edu.institution} (${edu.year})`,
         sectionId: '#education-skills',
@@ -92,11 +101,11 @@ function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLi
     }
   });
 
-  CERTIFICATION_TRACKS.forEach((cert, idx) => {
+  data.certifications.forEach((cert, idx) => {
     const haystack = `${cert.name} ${cert.issuer} ${cert.status} ${cert.description}`.toLowerCase();
     if (haystack.includes(q)) {
       matches.push({
-        id: `cert-${idx}`,
+        id: `cert-${cert.id || idx}`,
         label: cert.status,
         text: `${cert.name} — ${cert.issuer}`,
         sectionId: '#education-skills',
@@ -104,11 +113,11 @@ function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLi
     }
   });
 
-  SKILLS_DATA.forEach((skill, idx) => {
+  data.skills.forEach((skill, idx) => {
     const haystack = `${skill.name} ${skill.category} ${skill.context}`.toLowerCase();
     if (haystack.includes(q)) {
       matches.push({
-        id: `skill-${idx}`,
+        id: `skill-${skill.id || idx}`,
         label: skill.category,
         text: `${skill.name}: ${skill.context}`,
         sectionId: '#education-skills',
@@ -128,11 +137,16 @@ function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLi
     }
   });
 
-  if (`${PROFILE.email} ${PROFILE.github} ${PROFILE.linkedin} ${PROFILE.location}`.toLowerCase().includes(q)) {
+  const locationStr = [data.contact.city, data.contact.country].filter(Boolean).join(', ');
+  if (
+    `${data.contact.email} ${data.contact.githubUrl} ${data.contact.linkedinUrl} ${locationStr}`
+      .toLowerCase()
+      .includes(q)
+  ) {
     matches.push({
       id: 'contact-match',
       label: 'Contact',
-      text: `${PROFILE.email} · ${PROFILE.location}`,
+      text: `${data.contact.email}${locationStr ? ` · ${locationStr}` : ''}`,
       sectionId: '#contact',
     });
   }
@@ -156,8 +170,24 @@ function buildSearchResults(rawQuery: string, projects: ProjectItem[]): OutputLi
   ];
 }
 
+function buildWhoamiLines(profile: ProfileData, contact: ContactData): OutputLine[] {
+  const locationStr = [contact.city, contact.country].filter(Boolean).join(', ');
+  return [
+    { id: 'w1', label: 'Name', text: profile.fullName, accent: true },
+    { id: 'w2', label: 'Role', text: profile.professionalTitle },
+    ...(locationStr ? [{ id: 'w3', label: 'Location', text: locationStr }] : []),
+    { id: 'w4', label: 'Status', text: profile.availability },
+    { id: 'w5', label: 'Bio', text: profile.shortIntro },
+  ];
+}
+
 export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalProps) {
-  const { projects } = usePortfolio();
+  const { projects, profile, contact, education, certifications, skills } = usePortfolio();
+
+  const enabledEducation = education.filter((e) => e.isEnabled !== false);
+  const enabledCertifications = certifications.filter((c) => c.isEnabled !== false);
+  const enabledSkills = skills.filter((s) => s.isEnabled !== false);
+
   const [input, setInput] = useState('');
   const [entries, setEntries] = useState<CommandEntry[]>([
     {
@@ -166,8 +196,8 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
       lines: [
         { id: 'intro', text: 'Portfolio CLI ready. Type a command or any keyword to search.', accent: true },
         { id: 'h1', label: 'whoami', text: 'Profile, role, location, and availability' },
-        { id: 'h2', label: 'projects', text: 'Liver Disease Identification through AI and ML modules' },
-        { id: 'h3', label: 'education', text: 'MCA & BCA academic degrees' },
+        { id: 'h2', label: 'projects', text: 'Selected projects and applied engineering work' },
+        { id: 'h3', label: 'education', text: 'Academic degrees & qualifications' },
         { id: 'h4', label: 'certs', text: 'Certifications & training tracks' },
         { id: 'h5', label: 'skills', text: 'List skills (or filter: skills owasp)' },
         { id: 'h6', label: 'process', text: '5-stage security methodology' },
@@ -280,8 +310,8 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
       if (cmd === 'help' || cmd === '?') {
         lines = [
           { id: 'h-who', label: 'whoami', text: 'Profile, role, location, and availability' },
-          { id: 'h-proj', label: 'projects', text: 'Featured AI & ML project modules' },
-          { id: 'h-edu', label: 'education', text: 'Academic degrees (MCA & BCA)' },
+          { id: 'h-proj', label: 'projects', text: 'Selected project modules' },
+          { id: 'h-edu', label: 'education', text: 'Academic degrees & qualifications' },
           { id: 'h-cert', label: 'certs', text: 'Certifications & training tracks' },
           { id: 'h-skill', label: 'skills [filter]', text: 'List or filter technical skills' },
           { id: 'h-proc', label: 'process', text: '5-stage penetration testing workflow' },
@@ -291,13 +321,7 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
           { id: 'h-clr', label: 'clear / exit', text: 'Clear terminal or close (Esc)' },
         ];
       } else if (cmd === 'whoami' || cmd === 'about') {
-        lines = [
-          { id: 'w1', label: 'Name', text: PROFILE.fullName, accent: true },
-          { id: 'w2', label: 'Role', text: PROFILE.role },
-          { id: 'w3', label: 'Location', text: PROFILE.location },
-          { id: 'w4', label: 'Status', text: PROFILE.availability },
-          { id: 'w5', label: 'Bio', text: PROFILE.intro },
-        ];
+        lines = buildWhoamiLines(profile, contact);
       } else if (cmd === 'projects' || cmd === 'ls') {
         lines = [
           {
@@ -313,30 +337,30 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
           })),
         ];
       } else if (cmd === 'education' || cmd === 'edu') {
-        lines = EDUCATION_DATA.map((e, idx) => ({
-          id: `edu-${idx}`,
+        lines = enabledEducation.map((e, idx) => ({
+          id: `edu-${e.id || idx}`,
           label: e.year,
           text: `${e.degree} — ${e.institution}`,
           sectionId: '#education-skills',
         }));
       } else if (cmd === 'certs' || cmd === 'certifications') {
-        lines = CERTIFICATION_TRACKS.map((c, idx) => ({
-          id: `cert-${idx}`,
+        lines = enabledCertifications.map((c, idx) => ({
+          id: `cert-${c.id || idx}`,
           label: c.status,
           text: `${c.name} (${c.issuer})`,
           sectionId: '#education-skills',
         }));
       } else if (cmd === 'skills') {
         const filtered = arg
-          ? SKILLS_DATA.filter((s) =>
+          ? enabledSkills.filter((s) =>
               `${s.name} ${s.category} ${s.context}`.toLowerCase().includes(arg.toLowerCase())
             )
-          : SKILLS_DATA;
+          : enabledSkills;
 
         lines =
           filtered.length > 0
             ? filtered.map((s, idx) => ({
-                id: `sk-${idx}`,
+                id: `sk-${s.id || idx}`,
                 label: s.category,
                 text: `${s.name} — ${s.context}`,
                 sectionId: '#education-skills',
@@ -350,37 +374,61 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
           sectionId: '#process',
         }));
       } else if (cmd === 'contact') {
+        const locationStr = [contact.city, contact.country].filter(Boolean).join(', ');
         lines = [
           {
             id: 'c-mail',
             label: 'Email',
-            text: PROFILE.email,
-            href: `mailto:${PROFILE.email}`,
+            text: contact.email,
+            href: `mailto:${contact.email}`,
           },
-          {
-            id: 'c-git',
-            label: 'GitHub',
-            text: PROFILE.github,
-            href: PROFILE.github,
-          },
-          {
-            id: 'c-li',
-            label: 'LinkedIn',
-            text: PROFILE.linkedin,
-            href: PROFILE.linkedin,
-          },
-          {
-            id: 'c-loc',
-            label: 'Location',
-            text: PROFILE.location,
-            sectionId: '#contact',
-          },
+          ...(contact.githubUrl
+            ? [
+                {
+                  id: 'c-git',
+                  label: 'GitHub',
+                  text: contact.githubUrl,
+                  href: contact.githubUrl,
+                },
+              ]
+            : []),
+          ...(contact.linkedinUrl
+            ? [
+                {
+                  id: 'c-li',
+                  label: 'LinkedIn',
+                  text: contact.linkedinUrl,
+                  href: contact.linkedinUrl,
+                },
+              ]
+            : []),
+          ...(locationStr
+            ? [
+                {
+                  id: 'c-loc',
+                  label: 'Location',
+                  text: locationStr,
+                  sectionId: '#contact',
+                },
+              ]
+            : []),
         ];
       } else if (cmd === 'search' || cmd === 'find' || cmd === 'grep') {
-        lines = buildSearchResults(arg, projects);
+        lines = buildSearchResults(arg, {
+          projects,
+          education: enabledEducation,
+          certifications: enabledCertifications,
+          skills: enabledSkills,
+          contact,
+        });
       } else {
-        // Treat unrecognized raw input as an intelligent search query
-        lines = buildSearchResults(trimmed, projects);
+        lines = buildSearchResults(trimmed, {
+          projects,
+          education: enabledEducation,
+          certifications: enabledCertifications,
+          skills: enabledSkills,
+          contact,
+        });
       }
 
       setEntries((prev) => [
@@ -388,7 +436,16 @@ export default function TerminalModal({ isOpen, onOpenChange }: TerminalModalPro
         { id: Date.now() + Math.random(), command: trimmed, lines },
       ]);
     },
-    [closeModal, jumpToSection, projects]
+    [
+      closeModal,
+      contact,
+      enabledCertifications,
+      enabledEducation,
+      enabledSkills,
+      jumpToSection,
+      profile,
+      projects,
+    ]
   );
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

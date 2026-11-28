@@ -4,14 +4,18 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Award,
+  Camera,
   CheckCircle2,
   Database,
   ExternalLink,
   FolderKanban,
   Github,
+  GraduationCap,
   Layers,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Pencil,
   Plus,
@@ -20,10 +24,13 @@ import {
   ShieldAlert,
   Star,
   Trash2,
+  UserCheck,
+  Wrench,
   X,
 } from 'lucide-react';
 import type { ProjectItem } from '../../data/portfolioData';
 import { usePortfolio } from '../../context/PortfolioContext';
+import { seedCmsDefaultsToSupabase } from '../../lib/cmsService';
 import {
   createCategoryInDb,
   createProjectInDb,
@@ -36,9 +43,24 @@ import {
   updateProjectInDb,
   type ProjectInput,
 } from '../../lib/portfolioService';
+import BioManager from './BioManager';
+import CertificationsManager from './CertificationsManager';
+import ContactManager from './ContactManager';
+import EducationManager from './EducationManager';
+import ProfileImageManager from './ProfileImageManager';
 import ProjectFormModal from './ProjectFormModal';
+import SkillsManager from './SkillsManager';
 
-type AdminTab = 'overview' | 'projects' | 'categories';
+type AdminTab =
+  | 'overview'
+  | 'projects'
+  | 'categories'
+  | 'profile-image'
+  | 'bio'
+  | 'education'
+  | 'skills'
+  | 'certifications'
+  | 'contact';
 
 interface ToastMessage {
   type: 'success' | 'error';
@@ -53,6 +75,13 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
   const {
     projects,
     categories,
+    profile,
+    education,
+    skillCategories,
+    skills,
+    certifications,
+    contact,
+    cmsTableStatus,
     loading: portfolioLoading,
     error: portfolioError,
     dataSource,
@@ -62,6 +91,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
     adminCheckLoading,
     adminCheckError,
     refreshPortfolio,
+    refreshCms,
     recheckAdminAccess,
     signOut,
   } = usePortfolio();
@@ -69,6 +99,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [seedingCms, setSeedingCms] = useState(false);
 
   // Project Form State
   const [formOpen, setFormOpen] = useState(false);
@@ -279,6 +310,35 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
     }
   };
 
+  const handleSeedCms = async () => {
+    setSeedingCms(true);
+    try {
+      await seedCmsDefaultsToSupabase();
+      await refreshCms();
+      showToast('success', 'Portfolio CMS starter profile, education, skills, certifications & contact seeded.');
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'Unable to seed CMS defaults. Run migration 004 first.'
+      );
+    } finally {
+      setSeedingCms(false);
+    }
+  };
+
+  const allCmsTablesReady =
+    cmsTableStatus.profile &&
+    cmsTableStatus.education &&
+    cmsTableStatus.skillCategories &&
+    cmsTableStatus.skills &&
+    cmsTableStatus.certifications &&
+    cmsTableStatus.contact;
+
+  const hasFallbackCmsRecords =
+    education.some((e) => !isUuid(e.id)) ||
+    skills.some((s) => !isUuid(s.id)) ||
+    certifications.some((c) => !isUuid(c.id));
+
   if (adminCheckLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#080808] text-[#F5F5F5]">
@@ -352,11 +412,33 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
     );
   }
 
-  const navItems: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  const primaryNavItems: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
+    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'projects', label: 'Projects', icon: FolderKanban },
-    { id: 'categories', label: 'Categories', icon: Layers },
   ];
+
+  const customizationNavItems: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
+    { id: 'profile-image', label: 'Profile Image', icon: Camera },
+    { id: 'bio', label: 'Bio / About', icon: UserCheck },
+    { id: 'education', label: 'Education', icon: GraduationCap },
+    { id: 'skills', label: 'Skills & Tooling', icon: Wrench },
+    { id: 'certifications', label: 'Certifications', icon: Award },
+    { id: 'contact', label: 'Contact Information', icon: Mail },
+  ];
+
+  const allNavItems = [...primaryNavItems, ...customizationNavItems];
+
+  const tabMeta: Record<AdminTab, { eyebrow: string; title: string }> = {
+    overview: { eyebrow: 'Overview', title: 'Dashboard Overview' },
+    projects: { eyebrow: 'Projects', title: 'Manage Projects' },
+    categories: { eyebrow: 'Projects / Categories', title: 'Manage Project Categories' },
+    'profile-image': { eyebrow: 'Portfolio Customization', title: 'Profile Image Management' },
+    bio: { eyebrow: 'Portfolio Customization', title: 'Bio & About Me' },
+    education: { eyebrow: 'Portfolio Customization', title: 'Academic Foundation (Education)' },
+    skills: { eyebrow: 'Portfolio Customization', title: 'Technical Capabilities (Skills & Tooling)' },
+    certifications: { eyebrow: 'Portfolio Customization', title: 'Certifications & Credentials' },
+    contact: { eyebrow: 'Portfolio Customization', title: 'Contact Details & Location' },
+  };
 
   return (
     <div className="min-h-screen bg-[#080808] text-[#F5F5F5] lg:flex">
@@ -368,31 +450,62 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
               Portfolio CMS
             </p>
             <p className="mt-1 font-display text-2xl font-bold uppercase tracking-tight text-[#F5F5F5]">
-              AKHIL FRANCIS
+              {profile.brandName || 'AKHIL FRANCIS'}
             </p>
             <p className="mt-1 truncate text-xs text-[#999999]">{session?.user?.email}</p>
           </div>
 
-          <nav aria-label="Admin Navigation" className="mt-6 space-y-1.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`flex w-full items-center gap-3 border px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.16em] transition-colors ${
-                    active
-                      ? 'border-[#D7192D] bg-[#D7192D]/12 text-[#F5F5F5]'
-                      : 'border-transparent text-[#999999] hover:border-[#292929] hover:text-[#F5F5F5]'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 ${active ? 'text-[#D7192D]' : ''}`} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+          <nav aria-label="Admin Navigation" className="mt-6 space-y-5">
+            <div className="space-y-1.5">
+              {primaryNavItems.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  activeTab === item.id ||
+                  (item.id === 'projects' && activeTab === 'categories');
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`flex w-full items-center gap-3 border px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
+                      active
+                        ? 'border-[#D7192D] bg-[#D7192D]/12 text-[#F5F5F5]'
+                        : 'border-transparent text-[#999999] hover:border-[#292929] hover:text-[#F5F5F5]'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#D7192D]' : ''}`} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-[#292929] pt-4">
+              <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D7192D]">
+                Portfolio Customization
+              </p>
+              <div className="space-y-1">
+                {customizationNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      className={`flex w-full items-center gap-3 border px-3.5 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
+                        active
+                          ? 'border-[#D7192D] bg-[#D7192D]/12 text-[#F5F5F5]'
+                          : 'border-transparent text-[#999999] hover:border-[#292929] hover:text-[#F5F5F5]'
+                      }`}
+                    >
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#D7192D]' : ''}`} />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </nav>
         </div>
 
@@ -411,7 +524,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
             className="flex w-full items-center gap-2.5 border border-transparent px-3.5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#999999] transition-colors hover:border-[#292929] hover:text-[#D7192D]"
           >
             <LogOut className="h-3.5 w-3.5" />
-            <span>Sign Out</span>
+            <span>Logout</span>
           </button>
         </div>
       </aside>
@@ -425,7 +538,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
               Admin CMS
             </p>
             <p className="font-display text-lg font-bold uppercase text-[#F5F5F5]">
-              AKHIL FRANCIS
+              {profile.brandName || 'AKHIL FRANCIS'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -438,7 +551,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
               className="inline-flex items-center gap-1.5 border border-[#D7192D] bg-[#D7192D] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add</span>
+              <span>Project</span>
             </button>
             <button
               type="button"
@@ -455,7 +568,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
         {mobileNavOpen && (
           <div className="border-b border-[#292929] bg-[#0C0C0C] px-5 py-4 lg:hidden">
             <div className="space-y-1.5">
-              {navItems.map((item) => {
+              {allNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
                 return (
@@ -490,7 +603,7 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
                   onClick={() => void signOut()}
                   className="border border-[#292929] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#D7192D]"
                 >
-                  Sign Out
+                  Logout
                 </button>
               </div>
             </div>
@@ -503,25 +616,37 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
           <div className="flex flex-col justify-between gap-4 border-b border-[#292929] pb-6 sm:flex-row sm:items-center">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D7192D]">
-                {activeTab}
+                {tabMeta[activeTab].eyebrow}
               </p>
               <h1 className="mt-1 font-display text-3xl font-bold uppercase tracking-tight text-[#F5F5F5] sm:text-4xl">
-                {activeTab === 'overview' && 'Dashboard Overview'}
-                {activeTab === 'projects' && 'Manage Projects'}
-                {activeTab === 'categories' && 'Manage Categories'}
+                {tabMeta[activeTab].title}
               </h1>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingProject(null);
-                setFormOpen(true);
-              }}
-              className="hidden items-center gap-2 border border-[#D7192D] bg-[#D7192D] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F5] transition-colors hover:bg-transparent sm:inline-flex"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add Project</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {(activeTab === 'projects' || activeTab === 'categories') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveTab(activeTab === 'categories' ? 'projects' : 'categories')
+                  }
+                  className="inline-flex items-center gap-2 border border-[#292929] bg-[#0C0C0C] px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#F5F5F5] transition-colors hover:border-[#D7192D]"
+                >
+                  <Layers className="h-4 w-4 text-[#D7192D]" />
+                  <span>{activeTab === 'categories' ? 'Back to Projects' : 'Project Categories'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingProject(null);
+                  setFormOpen(true);
+                }}
+                className="hidden items-center gap-2 border border-[#D7192D] bg-[#D7192D] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#F5F5F5] transition-colors hover:bg-transparent sm:inline-flex"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add Project</span>
+              </button>
+            </div>
           </div>
 
           {/* Notification Toast Banner */}
@@ -607,7 +732,36 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
           {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (
             <div className="mt-8 space-y-8">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {/* CMS Sync / Migration Notice */}
+              {(!allCmsTablesReady || hasFallbackCmsRecords) && (
+                <div className="flex flex-col justify-between gap-4 border border-[#D7192D]/60 bg-[#0C0C0C] p-5 sm:flex-row sm:items-center">
+                  <div className="flex items-start gap-3">
+                    <Database className="mt-0.5 h-5 w-5 shrink-0 text-[#D7192D]" />
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5]">
+                        {!allCmsTablesReady
+                          ? 'Portfolio Customization CMS migration pending'
+                          : 'Sync starter Portfolio Customization records to Supabase'}
+                      </p>
+                      <p className="mt-1 text-xs text-[#999999]">
+                        {!allCmsTablesReady
+                          ? 'Run supabase/migrations/004_portfolio_customization_cms.sql in Supabase SQL Editor, then click Seed CMS Defaults.'
+                          : 'Seed default profile, education, skills, certifications, and contact entries into Supabase so you can customize them.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={seedingCms || !allCmsTablesReady}
+                    onClick={() => void handleSeedCms()}
+                    className="shrink-0 border border-[#D7192D] bg-[#D7192D] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] transition-colors hover:bg-transparent disabled:opacity-50"
+                  >
+                    {seedingCms ? 'Seeding...' : 'Seed CMS Defaults'}
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="border border-[#292929] bg-[#0C0C0C] p-6">
                   <p className="text-xs uppercase tracking-[0.16em] text-[#999999]">
                     Total Projects
@@ -615,24 +769,73 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
                   <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[#F5F5F5]">
                     {projects.length}
                   </p>
-                </div>
-
-                <div className="border border-[#292929] bg-[#0C0C0C] p-6">
-                  <p className="text-xs uppercase tracking-[0.16em] text-[#999999]">
-                    Featured Projects
-                  </p>
-                  <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[#D7192D]">
-                    {featuredCount}
+                  <p className="mt-1 font-mono text-[11px] text-[#D7192D]">
+                    {featuredCount} featured
                   </p>
                 </div>
 
                 <div className="border border-[#292929] bg-[#0C0C0C] p-6">
                   <p className="text-xs uppercase tracking-[0.16em] text-[#999999]">
-                    Active Categories
+                    Education Entries
                   </p>
                   <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[#F5F5F5]">
-                    {categories.length}
+                    {education.length}
                   </p>
+                  <p className="mt-1 font-mono text-[11px] text-[#999999]">
+                    {education.filter((e) => e.isEnabled).length} active
+                  </p>
+                </div>
+
+                <div className="border border-[#292929] bg-[#0C0C0C] p-6">
+                  <p className="text-xs uppercase tracking-[0.16em] text-[#999999]">
+                    Technical Skills
+                  </p>
+                  <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[#D7192D]">
+                    {skills.length}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-[#999999]">
+                    {skillCategories.length} categories
+                  </p>
+                </div>
+
+                <div className="border border-[#292929] bg-[#0C0C0C] p-6">
+                  <p className="text-xs uppercase tracking-[0.16em] text-[#999999]">
+                    Certifications
+                  </p>
+                  <p className="mt-2 font-display text-4xl font-bold tabular-nums text-[#F5F5F5]">
+                    {certifications.length}
+                  </p>
+                  <p className="mt-1 font-mono text-[11px] text-[#999999]">
+                    {certifications.filter((c) => c.isEnabled).length} visible
+                  </p>
+                </div>
+              </div>
+
+              {/* Quick Jump Cards to Portfolio Customization */}
+              <div className="border border-[#292929] bg-[#0C0C0C] p-6">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D7192D]">
+                  Portfolio Customization
+                </p>
+                <h2 className="mt-1 font-display text-xl font-bold uppercase tracking-tight text-[#F5F5F5]">
+                  Quick Section Editors
+                </h2>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {customizationNavItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveTab(item.id)}
+                        className="flex items-center gap-3 border border-[#292929] bg-[#080808] p-4 text-left transition-colors hover:border-[#D7192D]"
+                      >
+                        <Icon className="h-5 w-5 shrink-0 text-[#D7192D]" />
+                        <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#F5F5F5]">
+                          {item.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -943,6 +1146,79 @@ export default function AdminDashboard({ onBackToPortfolio }: AdminDashboardProp
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {/* PROFILE IMAGE TAB */}
+          {activeTab === 'profile-image' && (
+            <div className="mt-8">
+              <ProfileImageManager
+                profile={profile}
+                tableReady={cmsTableStatus.profile}
+                onSaved={refreshCms}
+                onNotify={showToast}
+              />
+            </div>
+          )}
+
+          {/* BIO / ABOUT TAB */}
+          {activeTab === 'bio' && (
+            <div className="mt-8">
+              <BioManager
+                profile={profile}
+                tableReady={cmsTableStatus.profile}
+                onSaved={refreshCms}
+                onNotify={showToast}
+              />
+            </div>
+          )}
+
+          {/* EDUCATION TAB */}
+          {activeTab === 'education' && (
+            <div className="mt-8">
+              <EducationManager
+                education={education}
+                tableReady={cmsTableStatus.education}
+                onSaved={refreshCms}
+                onNotify={showToast}
+              />
+            </div>
+          )}
+
+          {/* SKILLS & TOOLING TAB */}
+          {activeTab === 'skills' && (
+            <div className="mt-8">
+              <SkillsManager
+                skillCategories={skillCategories}
+                skills={skills}
+                tableReady={cmsTableStatus.skills && cmsTableStatus.skillCategories}
+                onSaved={refreshCms}
+                onNotify={showToast}
+              />
+            </div>
+          )}
+
+          {/* CERTIFICATIONS TAB */}
+          {activeTab === 'certifications' && (
+            <div className="mt-8">
+              <CertificationsManager
+                certifications={certifications}
+                tableReady={cmsTableStatus.certifications}
+                onSaved={refreshCms}
+                onNotify={showToast}
+              />
+            </div>
+          )}
+
+          {/* CONTACT INFORMATION TAB */}
+          {activeTab === 'contact' && (
+            <div className="mt-8">
+              <ContactManager
+                contact={contact}
+                tableReady={cmsTableStatus.contact}
+                onSaved={refreshCms}
+                onNotify={showToast}
+              />
             </div>
           )}
         </main>

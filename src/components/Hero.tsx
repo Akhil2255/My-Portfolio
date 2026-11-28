@@ -1,10 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowDownRight } from 'lucide-react';
-import { PROFILE } from '../data/portfolioData';
+import {
+  FALLBACK_CYBER_ILLUSTRATION,
+  WORK_PROCESS,
+} from '../data/portfolioData';
+import { usePortfolio } from '../context/PortfolioContext';
 
 export default function Hero() {
+  const { profile, contact, certifications, skills } = usePortfolio();
   const [imgError, setImgError] = useState(false);
+
+  const heroImageSrc =
+    profile.profileImageUrl && profile.profileImageUrl.trim()
+      ? profile.profileImageUrl.trim()
+      : FALLBACK_CYBER_ILLUSTRATION;
+
+  useEffect(() => {
+    setImgError(false);
+  }, [heroImageSrc]);
+
+  const locationLabel = [contact.city, contact.country]
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .join(', ');
+
+  const enabledCertCount = certifications.filter((c) => c.isEnabled !== false).length;
+  const enabledSkillCount = skills.filter((s) => s.isEnabled !== false).length;
+
+  const heroStats = [
+    { value: String(enabledCertCount).padStart(2, '0'), label: 'Certifications & Tracks' },
+    { value: String(WORK_PROCESS.length).padStart(2, '0'), label: 'Methodology Stages' },
+    { value: String(enabledSkillCount).padStart(2, '0'), label: 'Technical Proficiencies' },
+  ];
+
+  const initials =
+    profile.fullName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'AF';
+
+  const hasAboutContent =
+    Boolean(profile.fullBiography.trim()) ||
+    profile.areasOfInterest.length > 0 ||
+    profile.personalHighlights.length > 0;
 
   return (
     <section
@@ -32,7 +73,7 @@ export default function Hero() {
               data-swarm-label="Greeting"
               className="font-script text-3xl text-[#F5F5F5] md:text-4xl"
             >
-              {PROFILE.greeting}
+              {profile.greeting}
             </span>
 
             <h1
@@ -40,7 +81,7 @@ export default function Hero() {
               data-swarm-label="Hero Title"
               className="mt-1 font-display text-5xl font-bold uppercase leading-[0.95] tracking-tight text-[#F5F5F5] sm:text-6xl md:text-7xl"
             >
-              {PROFILE.fullName}
+              {profile.fullName}
             </h1>
 
             <div>
@@ -49,7 +90,7 @@ export default function Hero() {
                 data-swarm-label="Role"
                 className="mt-4 text-xs font-semibold uppercase tracking-[0.22em] text-[#D7192D] sm:text-sm"
               >
-                {PROFILE.role}
+                {profile.professionalTitle}
               </p>
 
               <p
@@ -57,19 +98,26 @@ export default function Hero() {
                 data-swarm-label="Bio"
                 className="mt-5 max-w-md text-sm leading-relaxed text-[#999999] sm:text-base"
               >
-                {PROFILE.intro}
+                {profile.shortIntro}
               </p>
+
+              {profile.heroDescription && (
+                <p className="mt-2.5 max-w-md text-xs leading-relaxed text-[#F5F5F5]/75">
+                  {profile.heroDescription}
+                </p>
+              )}
 
               <div
                 data-swarm="box"
                 data-swarm-label="Availability"
-                className="mt-7 border-t border-[#292929] pt-5 w-full max-w-md"
+                className="mt-7 w-full max-w-md border-t border-[#292929] pt-5"
               >
                 <p className="text-xs uppercase tracking-[0.16em] text-[#F5F5F5]">
                   Availability
                 </p>
                 <p className="mt-1 text-sm text-[#999999]">
-                  {PROFILE.availability} · {PROFILE.location}
+                  {profile.availability}
+                  {locationLabel ? ` · ${locationLabel}` : ''}
                 </p>
               </div>
             </div>
@@ -130,11 +178,15 @@ export default function Hero() {
                 {!imgError ? (
                   <>
                     <img
-                      src="/src/assets/images/akhil_hero_portrait_1795335951148.jpg"
-                      alt="Akhil Francis — Penetration Tester & Security Enthusiast"
+                      src={heroImageSrc}
+                      alt={`${profile.fullName} — ${profile.professionalTitle}`}
                       referrerPolicy="no-referrer"
                       onError={() => setImgError(true)}
-                      className="h-full w-full object-cover object-[50%_18%]"
+                      style={{
+                        objectPosition: profile.profileImagePosition || '50% 18%',
+                        transform: `scale(${profile.profileImageZoom || 1})`,
+                      }}
+                      className="h-full w-full object-cover"
                     />
                     <div
                       aria-hidden="true"
@@ -144,7 +196,7 @@ export default function Hero() {
                 ) : (
                   <div className="flex h-full w-full items-center justify-center bg-[#080808]">
                     <span className="font-display text-5xl font-bold tracking-wider text-[#F5F5F5]">
-                      AF
+                      {initials}
                     </span>
                   </div>
                 )}
@@ -160,7 +212,7 @@ export default function Hero() {
             className="order-3 flex flex-col justify-between gap-6 border-t border-[#292929] pt-6 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
           >
             <div className="grid grid-cols-3 gap-4 lg:grid-cols-1 lg:gap-6">
-              {PROFILE.heroStats.map((stat) => (
+              {heroStats.map((stat) => (
                 <div
                   key={stat.label}
                   data-swarm="box"
@@ -188,6 +240,72 @@ export default function Hero() {
             </a>
           </motion.div>
         </div>
+
+        {/* Dynamic About Me & Highlights Editorial Strip */}
+        {hasAboutContent && (
+          <div className="mt-14 border-t border-[#292929] pt-10">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#D7192D]">
+                    {profile.aboutHeading || 'About Me'}
+                  </p>
+                  {profile.yearsOfExperience && (
+                    <span className="border border-[#292929] bg-[#0C0C0C] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#F5F5F5]">
+                      {profile.yearsOfExperience}
+                    </span>
+                  )}
+                </div>
+                {profile.fullBiography && (
+                  <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[#999999]">
+                    {profile.fullBiography}
+                  </p>
+                )}
+                {profile.tagline && (
+                  <p className="mt-4 border-l-2 border-[#D7192D] pl-3 text-xs italic text-[#F5F5F5]/80">
+                    {profile.tagline}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-5 lg:col-span-5 lg:border-l lg:border-[#292929] lg:pl-8">
+                {profile.areasOfInterest.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#F5F5F5]">
+                      Focus Areas
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {profile.areasOfInterest.map((area) => (
+                        <span
+                          key={area}
+                          className="border border-[#292929] bg-[#0C0C0C] px-2.5 py-1 text-[11px] uppercase tracking-wider text-[#F5F5F5]/90"
+                        >
+                          {area}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {profile.personalHighlights.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#F5F5F5]">
+                      Highlights
+                    </p>
+                    <ul className="mt-2 space-y-1.5 text-xs text-[#999999]">
+                      {profile.personalHighlights.map((item) => (
+                        <li key={item} className="flex items-start gap-2">
+                          <span className="font-mono text-[#D7192D]">/</span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

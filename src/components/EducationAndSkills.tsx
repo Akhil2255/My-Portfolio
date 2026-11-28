@@ -1,15 +1,73 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { EDUCATION_DATA, CERTIFICATION_TRACKS, SKILLS_DATA } from '../data/portfolioData';
+import { ExternalLink, FileText } from 'lucide-react';
+import { usePortfolio } from '../context/PortfolioContext';
 
 export default function EducationAndSkills() {
-  const [selectedSkillName, setSelectedSkillName] = useState<string>(SKILLS_DATA[0].name);
-  const [hoveredSkillName, setHoveredSkillName] = useState<string | null>(null);
-  const [hoveredCertName, setHoveredCertName] = useState<string | null>(null);
+  const { education, certifications, skills, skillCategories } = usePortfolio();
 
-  const displayedSkillName = hoveredSkillName ?? selectedSkillName;
+  const enabledEducation = useMemo(
+    () => education.filter((item) => item.isEnabled !== false),
+    [education]
+  );
+
+  const enabledCertifications = useMemo(
+    () => certifications.filter((item) => item.isEnabled !== false),
+    [certifications]
+  );
+
+  const enabledSkills = useMemo(
+    () => skills.filter((item) => item.isEnabled !== false),
+    [skills]
+  );
+
+  const activeCategoryTabs = useMemo(() => {
+    const counts = new Map<string, number>();
+    enabledSkills.forEach((s) => {
+      counts.set(s.category, (counts.get(s.category) ?? 0) + 1);
+    });
+
+    const orderedKnown = skillCategories
+      .map((c) => c.name)
+      .filter((name) => (counts.get(name) ?? 0) > 0);
+
+    const extra = Array.from(counts.keys()).filter(
+      (name) => !orderedKnown.includes(name)
+    );
+
+    return ['All', ...orderedKnown, ...extra];
+  }, [enabledSkills, skillCategories]);
+
+  const [activeSkillCategory, setActiveSkillCategory] = useState<string>('All');
+  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
+  const [hoveredSkillId, setHoveredSkillId] = useState<string | null>(null);
+  const [hoveredCertId, setHoveredCertId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeCategoryTabs.includes(activeSkillCategory)) {
+      setActiveSkillCategory('All');
+    }
+  }, [activeCategoryTabs, activeSkillCategory]);
+
+  const visibleSkills = useMemo(() => {
+    if (activeSkillCategory === 'All') return enabledSkills;
+    return enabledSkills.filter((s) => s.category === activeSkillCategory);
+  }, [enabledSkills, activeSkillCategory]);
+
+  useEffect(() => {
+    if (visibleSkills.length === 0) {
+      setSelectedSkillId(null);
+      return;
+    }
+    if (!selectedSkillId || !visibleSkills.some((s) => s.id === selectedSkillId)) {
+      setSelectedSkillId(visibleSkills[0].id);
+    }
+  }, [visibleSkills, selectedSkillId]);
+
   const displayedSkill =
-    SKILLS_DATA.find((item) => item.name === displayedSkillName) ?? SKILLS_DATA[0];
+    visibleSkills.find((item) => item.id === (hoveredSkillId ?? selectedSkillId)) ??
+    visibleSkills[0] ??
+    null;
 
   return (
     <section
@@ -38,17 +96,15 @@ export default function EducationAndSkills() {
             </h2>
 
             <div className="mt-8 space-y-7 border-t border-[#292929] pt-8">
-              {EDUCATION_DATA.map((edu, index) => (
+              {enabledEducation.map((edu, index) => (
                 <motion.div
-                  key={edu.degree}
-                  data-swarm="box"
-                  data-swarm-label={edu.level}
+                  key={edu.id}
                   initial={{ opacity: 0, y: 16 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, amount: 0.2 }}
                   transition={{
                     duration: 0.45,
-                    delay: 0.08 + index * 0.08,
+                    delay: 0.06 + index * 0.06,
                     ease: [0.16, 1, 0.3, 1],
                   }}
                   className="border-b border-[#292929] pb-6 last:border-b-0 last:pb-0"
@@ -61,52 +117,70 @@ export default function EducationAndSkills() {
                       {edu.year}
                     </span>
                   </div>
-                  <h3 className="mt-1.5 text-lg font-semibold text-[#F5F5F5]">
-                    {edu.degree}
-                  </h3>
-                  <p className="mt-1 text-sm font-medium text-[#F5F5F5]/80">
-                    {edu.institution}
-                  </p>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#999999]">
-                    {edu.details}
-                  </p>
+
+                  <div className="mt-2 flex items-start gap-3">
+                    {edu.institutionLogoUrl && (
+                      <img
+                        src={edu.institutionLogoUrl}
+                        alt={edu.institution}
+                        className="mt-0.5 h-10 w-10 shrink-0 border border-[#292929] bg-[#0C0C0C] object-contain p-1"
+                      />
+                    )}
+                    <div>
+                      <h3 className="text-lg font-semibold text-[#F5F5F5]">{edu.degree}</h3>
+                      <p className="mt-0.5 text-sm font-medium text-[#F5F5F5]/80">
+                        {edu.institution}
+                        {edu.location ? ` · ${edu.location}` : ''}
+                      </p>
+                      {(edu.courseSpecialization || edu.gradeCgpa) && (
+                        <p className="mt-1 text-xs text-[#999999]">
+                          {edu.courseSpecialization}
+                          {edu.courseSpecialization && edu.gradeCgpa ? ' · ' : ''}
+                          {edu.gradeCgpa ? `Grade: ${edu.gradeCgpa}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {edu.details && (
+                    <p className="mt-2.5 text-sm leading-relaxed text-[#999999]">
+                      {edu.details}
+                    </p>
+                  )}
                 </motion.div>
               ))}
 
+              {/* Certifications */}
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.45, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ duration: 0.45, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
                 className="border-t border-[#292929] pt-8"
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#F5F5F5]">
                     Certifications
                   </h3>
-                  <span className="text-[11px] text-[#999999]">
-                    Hover for details
-                  </span>
+                  <span className="text-[11px] text-[#999999]">Hover for details</span>
                 </div>
                 <div className="mt-5 space-y-3">
-                  {CERTIFICATION_TRACKS.map((cert, index) => {
-                    const isHovered = hoveredCertName === cert.name;
+                  {enabledCertifications.map((cert, index) => {
+                    const isHovered = hoveredCertId === cert.id;
                     return (
                       <motion.div
-                        key={cert.name}
-                        data-swarm="box"
-                        data-swarm-label={cert.status}
+                        key={cert.id}
                         tabIndex={0}
-                        onMouseEnter={() => setHoveredCertName(cert.name)}
-                        onMouseLeave={() => setHoveredCertName(null)}
-                        onFocus={() => setHoveredCertName(cert.name)}
-                        onBlur={() => setHoveredCertName(null)}
+                        onMouseEnter={() => setHoveredCertId(cert.id)}
+                        onMouseLeave={() => setHoveredCertId(null)}
+                        onFocus={() => setHoveredCertId(cert.id)}
+                        onBlur={() => setHoveredCertId(null)}
                         initial={{ opacity: 0, y: 12 }}
                         whileInView={{ opacity: 1, y: 0 }}
                         viewport={{ once: true, amount: 0.2 }}
                         transition={{
                           duration: 0.4,
-                          delay: 0.05 * index,
+                          delay: 0.04 * index,
                           ease: [0.16, 1, 0.3, 1],
                         }}
                         className={`relative border-b border-[#292929] pb-3.5 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D7192D] last:border-b-0 last:pb-0 ${
@@ -125,13 +199,42 @@ export default function EducationAndSkills() {
                             {cert.status}
                           </span>
                         </div>
+
                         <p className="mt-1 text-xs uppercase tracking-[0.14em] text-[#999999]">
                           {cert.issuer}
+                          {cert.issueDate ? ` · ${cert.issueDate}` : ''}
+                          {cert.credentialId ? ` · ID: ${cert.credentialId}` : ''}
                         </p>
 
-                        {/* Context-aware hover description */}
+                        {(cert.credentialUrl || cert.certificateFileUrl) && (
+                          <div className="mt-2 flex flex-wrap gap-3">
+                            {cert.credentialUrl && (
+                              <a
+                                href={cert.credentialUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#D7192D] hover:underline"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                <span>Verify Credential</span>
+                              </a>
+                            )}
+                            {cert.certificateFileUrl && (
+                              <a
+                                href={cert.certificateFileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5] hover:text-[#D7192D] hover:underline"
+                              >
+                                <FileText className="h-3 w-3 text-[#D7192D]" />
+                                <span>View Certificate</span>
+                              </a>
+                            )}
+                          </div>
+                        )}
+
                         <AnimatePresence>
-                          {isHovered && (
+                          {isHovered && cert.description && (
                             <motion.p
                               initial={{ opacity: 0, y: 4 }}
                               animate={{ opacity: 1, y: 0 }}
@@ -151,7 +254,7 @@ export default function EducationAndSkills() {
             </div>
           </motion.div>
 
-          {/* Right Column: Interactive Outlined Skill Tags */}
+          {/* Right Column: Interactive Outlined Skill Tags & Dynamic Category Filter */}
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -171,30 +274,54 @@ export default function EducationAndSkills() {
             </h2>
 
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#999999]">
-              Core offensive security disciplines, assessment utilities, and reporting practices. Hover or select any skill tag to view its practical security context.
+              Core offensive security disciplines, assessment utilities, and engineering stack. Filter by domain or select any skill tag to view its practical context.
             </p>
 
+            {/* Dynamic Category Filter Tabs */}
+            {activeCategoryTabs.length > 2 && (
+              <div
+                role="tablist"
+                aria-label="Filter skills by category"
+                className="mt-6 flex flex-wrap gap-2"
+              >
+                {activeCategoryTabs.map((catName) => {
+                  const active = activeSkillCategory === catName;
+                  return (
+                    <button
+                      key={catName}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveSkillCategory(catName)}
+                      className={`border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] transition-colors ${
+                        active
+                          ? 'border-[#D7192D] bg-[#D7192D] text-[#F5F5F5]'
+                          : 'border-[#292929] bg-[#0C0C0C] text-[#999999] hover:border-[#D7192D] hover:text-[#F5F5F5]'
+                      }`}
+                    >
+                      {catName}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Small Outlined Skill Tags with Context-Aware Hover Tooltips */}
-            <div className="mt-8 flex flex-wrap gap-2.5 border-t border-[#292929] pt-8">
-              {SKILLS_DATA.map((skill, index) => {
-                const isSelected = skill.name === selectedSkillName;
-                const isHovered = skill.name === hoveredSkillName;
-                const tooltipId = `skill-tooltip-${index}`;
+            <div className="mt-6 flex flex-wrap gap-2.5 border-t border-[#292929] pt-8">
+              {visibleSkills.map((skill, index) => {
+                const isSelected = skill.id === selectedSkillId;
+                const isHovered = skill.id === hoveredSkillId;
+                const tooltipId = `skill-tooltip-${skill.id}`;
 
                 return (
-                  <div
-                    key={skill.name}
-                    data-swarm="box"
-                    data-swarm-label={skill.category}
-                    className="relative"
-                  >
+                  <div key={skill.id} className="relative">
                     <motion.button
                       type="button"
-                      onClick={() => setSelectedSkillName(skill.name)}
-                      onMouseEnter={() => setHoveredSkillName(skill.name)}
-                      onMouseLeave={() => setHoveredSkillName(null)}
-                      onFocus={() => setHoveredSkillName(skill.name)}
-                      onBlur={() => setHoveredSkillName(null)}
+                      onClick={() => setSelectedSkillId(skill.id)}
+                      onMouseEnter={() => setHoveredSkillId(skill.id)}
+                      onMouseLeave={() => setHoveredSkillId(null)}
+                      onFocus={() => setHoveredSkillId(skill.id)}
+                      onBlur={() => setHoveredSkillId(null)}
                       aria-pressed={isSelected}
                       aria-describedby={isHovered ? tooltipId : undefined}
                       initial={{ opacity: 0, y: 10 }}
@@ -202,21 +329,28 @@ export default function EducationAndSkills() {
                       viewport={{ once: true, amount: 0.2 }}
                       transition={{
                         duration: 0.35,
-                        delay: 0.03 * index,
+                        delay: Math.min(index, 10) * 0.025,
                         ease: [0.16, 1, 0.3, 1],
                       }}
-                      className={`border px-3.5 py-2 text-xs font-medium tracking-wide whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D7192D] ${
+                      className={`inline-flex items-center gap-2 border px-3.5 py-2 text-xs font-medium tracking-wide whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D7192D] ${
                         isHovered || isSelected
                           ? 'border-[#D7192D] bg-[#D7192D]/15 text-[#F5F5F5]'
                           : 'border-[#292929] bg-transparent text-[#999999] hover:border-[#D7192D] hover:text-[#F5F5F5]'
                       }`}
                     >
-                      {skill.name}
+                      {skill.iconUrl && (
+                        <img
+                          src={skill.iconUrl}
+                          alt=""
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                      )}
+                      <span>{skill.name}</span>
                     </motion.button>
 
                     {/* Floating Context Tooltip on Hover/Focus */}
                     <AnimatePresence>
-                      {isHovered && (
+                      {isHovered && skill.context && (
                         <motion.div
                           id={tooltipId}
                           role="tooltip"
@@ -228,6 +362,7 @@ export default function EducationAndSkills() {
                         >
                           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D7192D]">
                             {skill.category}
+                            {skill.proficiencyLevel ? ` · ${skill.proficiencyLevel}` : ''}
                           </p>
                           <p className="mt-1 text-xs leading-relaxed text-[#F5F5F5]">
                             {skill.context}
@@ -241,27 +376,30 @@ export default function EducationAndSkills() {
             </div>
 
             {/* Live Hover / Selected Skill Context Detail Box */}
-            <motion.div
-              data-swarm="box"
-              data-swarm-label="Skill Context"
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="mt-8 border border-[#292929] bg-[#0C0C0C] p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold text-[#F5F5F5]">
-                  {displayedSkill.name}
-                </h3>
-                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D7192D]">
-                  {displayedSkill.category}
-                </span>
+            {displayedSkill && (
+              <div className="mt-8 border border-[#292929] bg-[#0C0C0C] p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-[#F5F5F5]">
+                    {displayedSkill.name}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {displayedSkill.proficiencyLevel && (
+                      <span className="border border-[#292929] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#999999]">
+                        {displayedSkill.proficiencyLevel}
+                      </span>
+                    )}
+                    <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D7192D]">
+                      {displayedSkill.category}
+                    </span>
+                  </div>
+                </div>
+                {displayedSkill.context && (
+                  <p className="mt-2.5 text-sm leading-relaxed text-[#999999]">
+                    {displayedSkill.context}
+                  </p>
+                )}
               </div>
-              <p className="mt-2.5 text-sm leading-relaxed text-[#999999]">
-                {displayedSkill.context}
-              </p>
-            </motion.div>
+            )}
           </motion.div>
         </div>
       </div>
